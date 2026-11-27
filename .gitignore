@@ -1,0 +1,22 @@
+*.iml
+.gradle/
+.kotlin/
+**/build/
+local.properties
+signing.properties
+private/
+.idea/
+.gradle-home/
+tools/avd/
+tools/emu-queue/
+
+# Local secrets and release signing material
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+keystore/
