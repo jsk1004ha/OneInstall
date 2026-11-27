@@ -1,0 +1,7 @@
+-keep class org.conscrypt.** { *; }
+-keep class io.github.muntashirakon.crypto.** { *; }
+-keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
+-dontwarn org.conscrypt.**
+-dontwarn javax.naming.**
+-dontwarn javax.security.auth.**
+-keep class io.github.muntashirakon.adb.SslUtils { *; }

@@ -1,0 +1,4 @@
+storeFile=private/oneinstall-release.p12
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=oneinstall
+keyPassword=YOUR_KEY_PASSWORD

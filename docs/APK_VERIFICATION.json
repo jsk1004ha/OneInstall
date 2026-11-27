@@ -1,0 +1,96 @@
+{
+  "apk_name": "OneInstall-0.1.0-alpha.apk",
+  "bytes": 10497925,
+  "sha256": "bb174da24decccda159de29a43c3bd17d3baaaaa1f133f6371552049b76e2911",
+  "native_libraries": [
+    {
+      "file": "lib/arm64-v8a/libandroidx.graphics.path.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/arm64-v8a/libconscrypt_jni.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/arm64-v8a/libspake2.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/armeabi-v7a/libandroidx.graphics.path.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/armeabi-v7a/libconscrypt_jni.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/armeabi-v7a/libspake2.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/x86_64/libandroidx.graphics.path.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/x86_64/libconscrypt_jni.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/x86_64/libspake2.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    }
+  ],
+  "zip_alignment": "Verification successful",
+  "signature": "APK Signature Scheme v2 verified",
+  "permissions": [
+    "uses-permission: name='android.permission.INTERNET'",
+    "uses-permission: name='android.permission.ACCESS_NETWORK_STATE'",
+    "uses-permission: name='android.permission.ACCESS_WIFI_STATE'",
+    "uses-permission: name='android.permission.CHANGE_WIFI_MULTICAST_STATE'",
+    "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'",
+    "uses-permission: name='android.permission.POST_NOTIFICATIONS'",
+    "uses-permission: name='android.permission.FOREGROUND_SERVICE'",
+    "uses-permission: name='android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE'",
+    "uses-permission: name='android.permission.FOREGROUND_SERVICE_DATA_SYNC'",
+    "uses-permission: name='dev.junseo.oneinstall.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'"
+  ]
+}

@@ -20,3 +20,7 @@ tools/emu-queue/
 *.pfx
 *.key
 keystore/
+
+# Reconstructed from the verified Git-tracked vendor parts
+/app/libs/conscrypt-android-2.5.3.aar
+/app/libs/bcprov-jdk15to18-1.81.jar

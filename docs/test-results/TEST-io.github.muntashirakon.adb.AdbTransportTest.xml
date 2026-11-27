@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.muntashirakon.adb.AdbTransportTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-11-27T02:01:51.314Z" hostname="efd66a3cc945" time="1.325">
+  <properties/>
+  <testcase name="replyIsFullyDrainedWhenPeerClosesBeforeReaderStarts" classname="io.github.muntashirakon.adb.AdbTransportTest" time="0.663"/>
+  <testcase name="largeWriteWaitsForEachPacketAcknowledgement" classname="io.github.muntashirakon.adb.AdbTransportTest" time="0.662"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

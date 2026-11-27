@@ -1,0 +1,92 @@
+package dev.junseo.oneinstall.ui
+
+import android.graphics.Bitmap
+
+enum class UiEngine { SYSTEM, ADB }
+enum class UiConnectionStatus { DISCONNECTED, DISCOVERING, PAIRING, CONNECTING, CONNECTED, ERROR }
+
+data class UiPackage(
+    val id: String,
+    val label: String,
+    val packageName: String,
+    val versionName: String,
+    val sizeBytes: Long,
+    val splitCount: Int = 1,
+    val minSdk: Int = 30,
+    val targetSdk: Int = 0,
+    val permissions: List<String> = emptyList(),
+    val certificateSha256: String = "",
+    val warnings: List<String> = emptyList(),
+    val icon: Bitmap? = null,
+)
+
+data class UiConnection(
+    val status: UiConnectionStatus = UiConnectionStatus.DISCONNECTED,
+    val paired: Boolean = false,
+    val pairingPort: Int? = null,
+    val connectionPort: Int? = null,
+    val detail: String = "",
+    val developerOptionsEnabled: Boolean = false,
+    val wirelessDebuggingEnabled: Boolean = false,
+)
+
+data class UiProgress(
+    val title: String,
+    val detail: String = "",
+    val fraction: Float? = null,
+    val cancellable: Boolean = true,
+)
+
+data class UiResult(
+    val success: Boolean,
+    val title: String,
+    val detail: String,
+    val packageName: String? = null,
+)
+
+data class UiHistory(
+    val id: String,
+    val label: String,
+    val packageName: String,
+    val versionName: String,
+    val timestampMillis: Long,
+    val success: Boolean,
+    val engine: UiEngine,
+    val detail: String,
+)
+
+data class UiState(
+    val packages: List<UiPackage> = emptyList(),
+    val engine: UiEngine = UiEngine.SYSTEM,
+    val connection: UiConnection = UiConnection(),
+    val importing: Boolean = false,
+    val progress: UiProgress? = null,
+    val result: UiResult? = null,
+    val history: List<UiHistory> = emptyList(),
+    val message: String? = null,
+    val versionName: String = "0.1.0-alpha",
+    val cacheBytes: Long = 0,
+)
+
+/** UI only: all device and package operations are delegated to the application controller. */
+interface UiActions {
+    fun pickFiles() {}
+    fun selectEngine(engine: UiEngine) {}
+    fun install() {}
+    fun cancel() {}
+    fun removePackage(id: String) {}
+    fun dismissResult() {}
+    fun openDeveloperOptions() {}
+    fun openWirelessDebugging() {}
+    fun startPairingNotification() {}
+    fun discover() {}
+    fun pair(port: Int?, code: String) {}
+    fun connect(port: Int?) {}
+    fun disconnect() {}
+    fun forgetConnection() {}
+    fun clearHistory() {}
+    fun clearCache() {}
+    fun consumeMessage() {}
+    fun openApp(packageName: String) {}
+    fun openLicenses() {}
+}
