@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=OneInstall, OU=Independent Apps, O=Junseo, C=KR
+Signer #1 certificate SHA-256 digest: 1955da5c647beb2acd686e1c9c57619e8f8429cfb435627b547ac7153620467f
+Signer #1 certificate SHA-1 digest: b19bb0010794ccd4016f32fc4844c4671f8ff376
+Signer #1 certificate MD5 digest: a79c6b8e0a2b1cd52bc8e1497e17ecf6
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 7213736dc66d6680f54652958bd4b0ee4328bbd84fa1248d499d5e61e926cea7
+Signer #1 public key SHA-1 digest: 895751371748a00e6eb393e4f2e0673295ab2c72
+Signer #1 public key MD5 digest: df51e183820d6da1f47b65ce4fc815f1

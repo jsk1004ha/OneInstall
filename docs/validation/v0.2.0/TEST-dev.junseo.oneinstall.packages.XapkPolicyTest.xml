@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.junseo.oneinstall.packages.XapkPolicyTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-03T03:52:34.403Z" hostname="ae980125b6eb" time="0.09">
+  <properties/>
+  <testcase name="streamChecksActualCrcAndDoesNotUnpackTheObb" classname="dev.junseo.oneinstall.packages.XapkPolicyTest" time="0.019"/>
+  <testcase name="unsignedJsonDoesNotOverrideSignedPackageVersionOrSplitList" classname="dev.junseo.oneinstall.packages.XapkPolicyTest" time="0.016"/>
+  <testcase name="crossPackageTargetsMissingEntriesAndUnknownLocationsFailBeforeInstall" classname="dev.junseo.oneinstall.packages.XapkPolicyTest" time="0.011"/>
+  <testcase name="extraMainVersionForeignPackageAndTraversalAreRejected" classname="dev.junseo.oneinstall.packages.XapkPolicyTest" time="0.005"/>
+  <testcase name="oldExpansionVersionIsPreservedAndRootFilesCanBeMapped" classname="dev.junseo.oneinstall.packages.XapkPolicyTest" time="0.016"/>
+  <testcase name="longByteBudgetCannotOverflow" classname="dev.junseo.oneinstall.packages.XapkPolicyTest" time="0.002"/>
+  <testcase name="symlinkAndEncryptedEntriesAreRejectedBeforeExtraction" classname="dev.junseo.oneinstall.packages.XapkPolicyTest" time="0.004"/>
+  <testcase name="canonicalDataNeedsNoJsonAndKeepsMainAndPatchSeparate" classname="dev.junseo.oneinstall.packages.XapkPolicyTest" time="0.004"/>
+  <testcase name="zip64DirectoryIsAcceptedAndTruncationIsRejected" classname="dev.junseo.oneinstall.packages.XapkPolicyTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

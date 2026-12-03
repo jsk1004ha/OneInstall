@@ -1,53 +1,73 @@
-# OneInstall 0.1.0-alpha 검증 기록
+# OneInstall v0.2.0 검증 기록
 
-검증 날짜: 2026-11-27
+검증 날짜: **2026-12-03 (한국 시간)**
 
-## 배포 상태
+## 배포 파일
 
-Android용 네이티브 앱의 첫 알파 버전입니다. 설치·페어링·암호화·파일 처리 코드를 구현했으며 서명한 APK를 제공합니다. **실제 Android 화면 실행, 기기와의 무선 ADB 페어링, 최종 앱 설치는 이 환경에서 검증을 완료하지 못했습니다.** 이 사실과 아래의 완료한 빌드·호스트 테스트를 구분해야 합니다.
+`OneInstall-0.2.0.apk`는 코드·리소스 축소를 적용한 서명된 release APK입니다. `versionCode`는 2이며 Android 11(API 30) 이상, 대상 SDK 36입니다.
 
-## 완료한 검사
+- 크기: **10,596,333 bytes**
+- SHA-256: `33643c18f1605aa206d4edd13b00ab7b5258b5ca94b169477bab230363e00bf1`
+- 서명 인증서 SHA-256: `1955da5c647beb2acd686e1c9c57619e8f8429cfb435627b547ac7153620467f`
+- v0.1.0-alpha와 인증서가 같고 버전 코드가 높습니다. 기존 배포본 위에 업데이트할 수 있는 서명 조건을 충족합니다. 실제 기기에서의 기존 버전 업데이트 시험은 별도입니다.
+
+최종 파일 정보는 [APK_VERIFICATION.json](validation/v0.2.0/APK_VERIFICATION.json), 서명 결과는 [APK_SIGNATURE.txt](validation/v0.2.0/APK_SIGNATURE.txt)에서 확인할 수 있습니다. 이전 버전 자료인 `docs/APK_VERIFICATION.json`과 `docs/test-results/`는 v0.1.0-alpha의 기록입니다.
+
+## 완료한 검증
 
 | 검사 | 결과 | 확인 범위 |
 | --- | --- | --- |
-| Android release 빌드 | 통과 | Kotlin/Java 컴파일, R8 축소, 리소스 축소, release APK 생성 |
-| debug 및 Android 계측 테스트 APK 빌드 | 통과 | 계측 테스트 코드를 Android용으로 컴파일 |
-| 패키지 정책 JVM 테스트 | 11개 통과 | ZIP 경로, 실제 전송량 한도, 취소, 분할 선택, 서명/버전 혼합, 누락 기능, Manifest 범위, 오류 메시지 |
-| ADB 전송 JVM 테스트 | 2개 통과 | 실제 루프백 테스트 피어의 종료/EOF와 패킷별 ACK 흐름 제어 |
-| Android Lint | 오류 0개 | 정적 분석. 경고는 별도 보고서 참조 |
-| APK 서명 | 통과 | apksigner로 Android APK Signature Scheme v2 검증 |
-| APK ZIP 정렬 | 통과 | zipalign -c -P 16 -v 4 |
-| 네이티브 라이브러리 정렬 | 9개 모두 통과 | 포함한 세 ABI의 ELF LOAD 정렬 0x4000 이상 |
+| 최종 release·debug·Android 계측 APK 빌드 | 통과 | Kotlin/Java, R8·리소스 축소, APK 생성. [빌드 로그](validation/v0.2.0/build.txt) |
+| JVM 단위 테스트 | **40개 통과, 실패·오류·건너뜀 0개** | 아래 항목별 시험 |
+| Android Lint | **오류 0개, 경고 47개** | [텍스트 보고서](validation/v0.2.0/lint-results-debug.txt), [XML](validation/v0.2.0/lint-results-debug.xml) |
+| APK 서명 | 통과 | APK Signature Scheme v2, 기존 배포 인증서와 일치 |
+| ZIP 정렬 | 통과 | `zipalign -c -P 16 -v 4`. [결과](validation/v0.2.0/ZIP_ALIGNMENT.txt) |
+| 네이티브 라이브러리 LOAD 정렬 | 9개 모두 통과 | arm64-v8a·armeabi-v7a·x86_64, 16 KiB 이상 |
+| 최종 Manifest | 통과 | 버전/SDK 일치, release debuggable 아님. 전체 저장소·전화 상태·READ_LOGS·QUERY_ALL_PACKAGES 권한 없음 |
+| 변경 파일 공백 검사 | 통과 | `git diff --check` |
 
-정적 정렬 검사는 16KB 페이지 기기에서의 실제 실행 시험을 대신하지 않습니다. APK 크기·SHA-256·라이브러리 목록은 `APK_VERIFICATION.json`, 서명 인증서는 `APK_SIGNATURE.txt`에서 확인할 수 있습니다.
+16 KiB 정렬 검사는 해당 페이지 크기의 실기기 실행 시험을 대신하지 않습니다. APK 서명 검증은 전체 앱에 대한 보안 감사나 악성 동작 판정을 뜻하지 않습니다.
 
-## 실행하지 못한 기기 시험
+### 단위 테스트 40개
 
-하드웨어 가속을 사용할 수 없는 테스트 환경에서 Android 16 에뮬레이터가 시스템 초기화 단계에 머물렀습니다. 별도 Android 11 이미지도 정상적인 부팅 및 ADB 연결 상태를 얻지 못했습니다. 앱이 실행되기 전에 발생한 환경 문제이므로 앱의 실행 성공이나 실패를 판단하는 근거가 되지 않습니다.
+| 테스트 | 수 | 주요 확인 내용 |
+| --- | --- | --- |
+| ConsumerPolicyTest | 6 | 일반 모드 기본 경로, 숨겨진 옵션 실행 방지, API별 옵션 제한, 로그의 인증 정보·파일 경로 가리기 |
+| AdbCommandPolicyTest | 8 | 현재 사용자·패키지·버전 검사, 허용한 설치 옵션, OBB 경로와 명령 입력 검증 |
+| AdbObbTransferScriptTest | 3 | 실제 호스트 셸에서 정확한 길이 전송, 틀린 해시일 때 기존 파일 보존, 검증된 파일만 교체 |
+| PackagePoliciesTest | 12 | ZIP 경로/실제 바이트 상한/취소, 분할 선택과 의존성, 패키지·버전·서명 혼합, 바이너리 Manifest 경계 |
+| XapkPolicyTest | 9 | XAPK 메타데이터와 OBB 매칭, 선언·경로 오류, CRC, 심볼릭 링크·암호화 ZIP·ZIP64 구조 |
+| AdbTransportTest | 2 | 루프백 전송에서 응답 끝까지 읽기 및 패킷별 ACK 흐름 제어 |
 
-다음 코드는 프로젝트에 들어 있지만 **기기에서 실행하지 않았습니다**.
+테스트별 XML은 [검증 자료 폴더](validation/v0.2.0/)에 있습니다. 호스트 셸 시험은 Android FUSE/SELinux, 실제 기기의 OBB 접근 권한 또는 무선 ADB 전송 성공을 검증한 결과가 아닙니다.
 
-- `PackageImporterDeviceTest`: 실제 APK 서명/Manifest 분석, APKS 포장, 정리, OBB·가짜 APK 거부
-- `AdbKeyVaultDeviceTest`: Android Keystore를 이용한 RSA 정보 암호화·복원·변조 거부
-- `PairingCryptoDeviceTest`: 실제 Android 네이티브 SPAKE2와 AES-GCM 처리
-- `AdbIntegrationDeviceTest`: 실제 페어링 → 연결 → APK 스트리밍 설치 → 재연결. 유효한 페어링 코드 인자가 있을 때만 실행
+## Android 실행 검증
 
-따라서 삼성 One UI/Android 16에서의 알림 직접 답장, mDNS 자동 발견, 큰 글씨·태블릿 레이아웃, 실제 설치 성공률·시간·배터리 사용량은 미검증입니다. 앱 크기 외에 성능 수치를 측정값으로 제시하지 않습니다.
+Android 11 x86_64 에뮬레이터를 소프트웨어 CPU 에뮬레이션으로 시작했습니다. 최초 시도는 시스템 초기화가 끝나기 전 PackageManagerInternal이 준비되지 않아 테스트 APK 설치가 실패했습니다. 앱 코드가 실행되기 전의 환경 오류입니다.
 
-## 정적 분석의 남은 경고
+**계측 시험의 최종 결과를 확인 중이며, 현재 이 문서에서 Android 화면·기기 설치 시험 통과를 주장하지 않습니다.**
 
-41개 경고가 남아 있습니다. 주로 포함한 원본 라이브러리의 오래된 Android 버전 분기, 새 의존성 버전 안내, ADB의 자체 서명 인증서 처리 및 제3자 라이브러리 코드에 관한 경고입니다. 오류를 숨기는 lint baseline은 사용하지 않았습니다. 이 기록은 보안 감사나 안전성 인증이 아닙니다.
+계측 테스트 코드에는 다음이 포함됩니다.
 
-## 다른 환경에서 재현
+- `ConsumerFlowDeviceTest`: 일반 화면의 개발자 옵션 숨김, 설정에서 고급 모드 켜기·끄기, 미등록 XAPK의 연결 안내, 데이터 재시도 콜백
+- `PackageImporterDeviceTest`: 실제 APK의 서명·Manifest, APKS·XAPK 준비와 OBB 스트림 검사
+- `AdbKeyVaultDeviceTest`: Android Keystore를 이용한 키 저장·복원·변조 거부
+- `PairingCryptoDeviceTest`: Android 네이티브 SPAKE2·AES-GCM
+- `AdbIntegrationDeviceTest`: 실제 무선 디버깅 등록 정보가 제공될 때 페어링→설치→재연결. 이번 일반 계측 요청에서는 제외
 
-Android SDK 36, Build Tools 36.0.0, JDK 17 이상을 준비하고 프로젝트 루트에서 실행합니다.
+다음은 별도의 실기기 검증이 필요합니다: 삼성 등 제조사별 무선 디버깅·mDNS·알림 직접 답장, Android 버전별 `-g` 권한 결과, 실제 APK+OBB 설치와 중단 복구, 대용량 OBB, 기기 재부팅, 큰 글씨·태블릿 배치, v0.1.0에서의 업데이트 설치. 실행 시간·최대 메모리·전력·성공률을 측정한 성능 수치는 제시하지 않습니다.
+
+## 남은 정적 분석 경고
+
+47개 경고는 기존 라이브러리의 Android 버전 분기, 새 의존성 안내, 일부 KTX 대체 제안, 저장 공간 조회, 리소스와 화면 크기 조회, ADB의 사용자 지정 인증서 처리 등입니다. 오류를 가리는 lint baseline을 추가하지 않았습니다. 인증서 처리 관련 경고를 포함해 전체 내용은 위 보고서에서 확인할 수 있습니다.
+
+## 재현 방법
+
+JDK 17 이상, Android SDK Platform 36, Build Tools 36.0.0을 준비합니다. release 빌드에는 공개 저장소에 포함하지 않은 서명 설정이 필요합니다.
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:lintDebug
-./gradlew :qa-target:assembleDebug
+./gradlew :app:assembleRelease :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Android 계측 테스트에는 연결된 실제 기기 또는 정상 부팅한 에뮬레이터가 필요합니다. ADB 통합 시험의 추가 인자는 `adb-notes.md`에 설명했습니다. 배포용 APK를 다시 만들 때는 README의 서명 설정을 따라 같은 앱 서명 키를 사용해야 기존 설치를 업데이트할 수 있습니다.
-
-최종 Manifest에서 저장소 전체 접근·저장소 읽기/쓰기·휴대전화 상태 권한이 없는 것을 확인했습니다. 파일 접근은 시스템 파일 선택기가 허용한 URI로 처리합니다.
+두 번째 명령은 정상적으로 초기화된 Android 기기/에뮬레이터가 필요합니다. 무선 ADB 통합 시험의 입력은 [adb-notes.md](adb-notes.md)를 따릅니다. 앱의 제품 기능에는 테스트 전용 APK 설치 허용 옵션과 앱 추출 메뉴가 없습니다. 저장소의 계측 테스트와 QA 대상은 개발 검증을 위한 코드입니다.

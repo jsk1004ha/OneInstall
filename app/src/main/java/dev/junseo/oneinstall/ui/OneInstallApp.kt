@@ -1,5 +1,6 @@
 package dev.junseo.oneinstall.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
@@ -7,9 +8,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,6 +21,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -36,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -43,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -149,8 +156,8 @@ fun OneInstallApp(state: UiState, actions: UiActions) {
             }
         }
         if (showSettings) SettingsSheet(state, actions, onDismiss = { showSettings = false })
-        inspectedPackage?.let { pkg -> PackageSheet(pkg, onDismiss = { inspectedPackage = null }) }
-        state.result?.let { InstallResultDialog(it, actions) }
+        inspectedPackage?.let { pkg -> PackageSheet(pkg, state.settings.advancedMode, onDismiss = { inspectedPackage = null }) }
+        state.result?.let { InstallResultDialog(it, actions, state.connection.needsPairing()) { destination = 1 } }
     }
 }
 
@@ -203,20 +210,20 @@ private fun InstallScreen(
                 Column(Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     PickFileCard(state.importing, busy, actions::pickFiles)
                     state.progress?.let { ProgressCard(it, actions::cancel) }
-                    if (state.packages.isNotEmpty()) PackageSelectionCard(state, actions, onInspect)
+                    if (state.packages.isNotEmpty()) PackageSelectionCard(state, actions, onInspect, onConnection)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    ConnectionSummary(state.connection, onConnection)
-                    EngineCard(state.engine, busy, actions::selectEngine)
+                    AutomaticInstallCard(state)
+                    if (state.showConnectionSummary()) ConnectionSummary(state.connection, onConnection)
                     PrivacyFootnote()
                 }
             }
         } else {
             PickFileCard(state.importing, busy, actions::pickFiles)
             state.progress?.let { ProgressCard(it, actions::cancel) }
-            if (state.packages.isNotEmpty()) PackageSelectionCard(state, actions, onInspect)
-            ConnectionSummary(state.connection, onConnection)
-            EngineCard(state.engine, busy, actions::selectEngine)
+            if (state.packages.isNotEmpty()) PackageSelectionCard(state, actions, onInspect, onConnection)
+            if (state.packages.isEmpty()) AutomaticInstallCard(state)
+            if (state.showConnectionSummary()) ConnectionSummary(state.connection, onConnection)
             PrivacyFootnote()
         }
     }
@@ -235,7 +242,7 @@ private fun PickFileCard(importing: Boolean, busy: Boolean, onPick: () -> Unit) 
         }
         Spacer(Modifier.height(26.dp))
         PrimaryButton(
-            text = if (importing) "파일을 확인하고 있어요" else "APK 파일 선택",
+            text = if (importing) "파일을 확인하고 있어요" else "파일 선택하기",
             onClick = onPick,
             enabled = !busy,
             loading = importing,
@@ -311,38 +318,54 @@ private fun ConnectionSummary(connection: UiConnection, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EngineCard(engine: UiEngine, disabled: Boolean, onChange: (UiEngine) -> Unit) {
+private fun AutomaticInstallCard(state: UiState) {
     AppCard {
-        Text("설치 방식", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            EngineOption("일반 설치", Icons.Rounded.PhoneAndroid, engine == UiEngine.SYSTEM, !disabled, Modifier.weight(1f)) { onChange(UiEngine.SYSTEM) }
-            EngineOption("ADB 설치", Icons.Rounded.Bolt, engine == UiEngine.ADB, !disabled, Modifier.weight(1f)) { onChange(UiEngine.ADB) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTile(Icons.Rounded.AutoAwesome)
+            Column(Modifier.weight(1f)) {
+                Text("설정은 알아서, 설치는 간편하게", style = MaterialTheme.typography.titleMedium)
+                Text("파일을 고르면 기기에 맞는 구성을 준비해요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            if (engine == UiEngine.SYSTEM) "Android 설치 화면에서 확인 후 설치해요." else "연결한 기기의 ADB로 파일을 전송해 설치해요.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Spacer(Modifier.height(18.dp))
+        listOf("기기에 맞는 분할 파일 자동 선택", "설치 전 파일과 서명 확인").forEach { text ->
+            Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Check, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (state.settings.cleanupAfterInstall) {
+            Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Check, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
+                Text("설치가 끝나면 임시 파일 자동 정리", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
 @Composable
-private fun EngineOption(text: String, icon: ImageVector, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).testTag(if (text == "ADB 설치") "engine_adb" else "engine_system"),
-        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        shape = RoundedCornerShape(12.dp),
-        shadowElevation = if (selected) 1.dp else 0.dp,
-    ) {
-        Row(Modifier.heightIn(min = 50.dp).padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Icon(icon, null, modifier = Modifier.size(20.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(6.dp))
-            Text(text, style = MaterialTheme.typography.titleSmall, color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+private fun EngineCard(engine: UiEngine, disabled: Boolean, onChange: (UiEngine) -> Unit) {
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        Text("설치 방식", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        val options = listOf(
+            Triple(UiEngine.AUTO, "자동 선택", "필요한 작업과 연결 상태에 맞춰 선택해요"),
+            Triple(UiEngine.SYSTEM, "일반 설치", "Android의 설치 확인 화면을 사용해요"),
+            Triple(UiEngine.ADB, "ADB 설치", "저장한 기기 연결을 사용해요"),
+        )
+        options.forEach { (value, title, detail) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .selectable(selected = engine == value, enabled = !disabled, role = Role.RadioButton, onClick = { onChange(value) })
+                    .testTag("engine_${value.name.lowercase()}").padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = engine == value, onClick = null, enabled = !disabled)
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
@@ -356,35 +379,54 @@ private fun PrivacyFootnote() {
 }
 
 @Composable
-private fun PackageSelectionCard(state: UiState, actions: UiActions, onInspect: (UiPackage) -> Unit) {
+private fun PackageSelectionCard(state: UiState, actions: UiActions, onInspect: (UiPackage) -> Unit, onConnection: () -> Unit) {
     val busy = state.operationBusy()
+    var reorder by rememberSaveable { mutableStateOf(false) }
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("설치할 앱", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (state.packages.size > 1) TextButton(onClick = { reorder = !reorder }, enabled = !busy) { Text(if (reorder) "순서 변경 끝" else "순서 변경") }
             SmallPill("${state.packages.size}개")
+        }
+        if (state.settings.advancedMode && (state.settings.grantRuntimePermissions || state.settings.bypassLowTargetSdkBlock || state.engine != UiEngine.AUTO)) {
+            Spacer(Modifier.height(10.dp))
+            InfoNotice("설정에서 선택한 고급 설치 옵션을 적용해요.")
         }
         Spacer(Modifier.height(12.dp))
         state.packages.forEachIndexed { index, pkg ->
-            if (index > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onInspect(pkg) }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    PackageIcon(pkg)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(pkg.label, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${pkg.versionName.ifBlank { "버전 미확인" }} · ${formatBytes(pkg.sizeBytes)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (pkg.splitCount > 1) Text("분할 APK ${pkg.splitCount}개", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            key(pkg.id) {
+                if (index > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onInspect(pkg) }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        PackageIcon(pkg)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(pkg.label, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${pkg.versionName.ifBlank { "버전 미확인" }} · ${formatBytes(pkg.sizeBytes + pkg.obbBytes)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (pkg.obbCount > 0) Text("추가 데이터 ${pkg.obbCount}개 · ${formatBytes(pkg.obbBytes)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            else if (pkg.splitCount > 1) Text("기기에 맞는 파일 ${pkg.splitCount}개", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    IconButton(onClick = { actions.removePackage(pkg.id) }, enabled = !busy) {
+                        Icon(Icons.Rounded.Close, "${pkg.label} 선택 해제", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                IconButton(onClick = { actions.removePackage(pkg.id) }, enabled = !busy) {
-                    Icon(Icons.Rounded.Close, "${pkg.label} 선택 해제", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (reorder && state.packages.size > 1) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { actions.movePackage(pkg.id, -1) }, enabled = !busy && index > 0) { Icon(Icons.Rounded.KeyboardArrowUp, null); Text("앞으로") }
+                        TextButton(onClick = { actions.movePackage(pkg.id, 1) }, enabled = !busy && index < state.packages.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, null); Text("뒤로") }
+                    }
                 }
-            }
-            if (pkg.warnings.isNotEmpty()) {
-                InfoNotice(pkg.warnings.first(), warning = true)
+                if (pkg.pendingData) {
+                    InfoNotice("앱은 설치됐어요. 추가 데이터 설치만 다시 진행할 수 있어요.")
+                    Spacer(Modifier.height(10.dp))
+                    WeakButton("추가 데이터 다시 설치", { if (state.connection.needsPairing()) onConnection() else actions.retryData(pkg.id) }, enabled = !busy, icon = Icons.Rounded.Refresh)
+                } else if (pkg.warnings.isNotEmpty()) {
+                    InfoNotice(pkg.warnings.first(), warning = true)
+                }
             }
         }
         TextButton(onClick = actions::pickFiles, enabled = !busy, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 10.dp)) {
@@ -404,18 +446,19 @@ private fun PackageIcon(pkg: UiPackage) {
 @Composable
 private fun InstallActionBar(state: UiState, actions: UiActions, wide: Boolean, onConnection: () -> Unit) {
     val busy = state.operationBusy()
-    val needsConnection = state.engine == UiEngine.ADB && state.connection.status != UiConnectionStatus.CONNECTED && !state.connection.paired
+    val needsConnection = state.needsAdb() && state.connection.needsPairing()
+    val onlyPendingData = state.packages.all { it.pendingData }
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp) {
         Box(Modifier.fillMaxWidth().then(if (wide) Modifier.navigationBarsPadding() else Modifier).padding(horizontal = 24.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                 if (!busy) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${state.packages.size}개 앱", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatBytes(state.packages.sumOf { it.sizeBytes }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(formatBytes(state.packages.sumOf { if (it.pendingData) it.obbBytes else it.sizeBytes + it.obbBytes }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 PrimaryButton(
-                    text = when { state.importing -> "파일 확인 중"; state.progress != null -> "설치 진행 중"; busy -> "기기에 연결 중"; needsConnection -> "ADB 연결하고 설치"; else -> "${state.packages.size}개 앱 설치하기" },
+                    text = when { state.importing -> "파일 확인 중"; state.progress != null -> "설치 진행 중"; busy -> "기기에 연결 중"; needsConnection -> "연결하고 설치하기"; onlyPendingData -> "추가 데이터 다시 설치"; state.packages.size == 1 -> "설치하기"; else -> "${state.packages.size}개 앱 설치하기" },
                     onClick = if (needsConnection) onConnection else actions::install,
                     enabled = !busy,
                     loading = busy,
@@ -465,7 +508,7 @@ private fun ConnectionScreen(connection: UiConnection, actions: UiActions, wide:
         Column(Modifier.padding(horizontal = 4.dp)) {
             Text(if (connected) "설치할 준비가\n됐어요" else "처음 한 번만\n연결해요", style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(10.dp))
-            Text("Shizuku 없이, 이 기기에서 바로 연결해요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("추가 데이터가 있는 앱도 이 기기에서 설치해요. 일반 APK는 연결 없이 설치할 수 있어요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         AppCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -607,44 +650,46 @@ private fun StepHeader(step: Int, title: String, done: Boolean) {
 private fun HistoryScreen(history: List<UiHistory>, actions: UiActions, wide: Boolean, onPick: () -> Unit) {
     var selected by remember { mutableStateOf<UiHistory?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    Column(
-        Modifier.widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 36.dp else 20.dp).padding(top = 8.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+    LazyColumn(
+        Modifier.widthIn(max = 900.dp).fillMaxWidth(),
+        contentPadding = PaddingValues(start = if (wide) 36.dp else 20.dp, end = if (wide) 36.dp else 20.dp, top = 8.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("설치 기록", style = MaterialTheme.typography.headlineLarge)
-                Spacer(Modifier.height(6.dp))
-                Text("이 기기에서 진행한 설치를 확인해요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("설치 기록", style = MaterialTheme.typography.headlineLarge)
+                    Spacer(Modifier.height(6.dp))
+                    Text("설치 결과를 한곳에서 확인해요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (history.isNotEmpty()) IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteOutline, "설치 기록 지우기", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            if (history.isNotEmpty()) IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteOutline, "설치 기록 지우기", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (history.isEmpty()) {
-            AppCard {
-                Column(Modifier.fillMaxWidth().padding(vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.History, null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+            item {
+                AppCard {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconTile(Icons.Rounded.History)
+                        Spacer(Modifier.height(24.dp))
+                        Text("아직 설치한 앱이 없어요", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(8.dp))
+                        Text("첫 번째 앱을 설치하면 여기에 남아요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(24.dp))
+                        WeakButton("파일 선택하기", onPick, modifier = Modifier.widthIn(max = 260.dp))
                     }
-                    Spacer(Modifier.height(24.dp))
-                    Text("아직 설치한 앱이 없어요", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(8.dp))
-                    Text("첫 번째 앱을 설치하면 여기에 남아요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(24.dp))
-                    WeakButton("파일 선택하기", onPick, modifier = Modifier.widthIn(max = 260.dp))
                 }
             }
         } else {
-            AppCard {
-                history.forEachIndexed { index, item ->
-                    if (index > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { selected = item }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        IconTile(if (item.success) Icons.Rounded.Check else Icons.Rounded.ErrorOutline, success = item.success, error = !item.success)
+            items(history, key = { it.id }) { item ->
+                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp)) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { selected = item }.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        IconTile(when { item.partial -> Icons.Rounded.PendingActions; item.success -> Icons.Rounded.Check; else -> Icons.Rounded.ErrorOutline }, success = item.success && !item.partial, error = !item.success && !item.partial)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(item.label, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${item.versionName} · ${if (item.engine == UiEngine.ADB) "ADB" else "일반 설치"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(item.versionName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(formatDate(item.timestampMillis), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(if (item.success) "완료" else "실패", style = MaterialTheme.typography.labelMedium, color = if (item.success) SuccessGreen else MaterialTheme.colorScheme.error)
+                        Text(when { item.partial -> "데이터 대기"; item.success -> "완료"; else -> "실패" }, style = MaterialTheme.typography.labelMedium, color = when { item.partial -> MaterialTheme.colorScheme.primary; item.success -> SuccessGreen; else -> MaterialTheme.colorScheme.error })
                     }
                 }
             }
@@ -669,7 +714,8 @@ private fun HistoryScreen(history: List<UiHistory>, actions: UiActions, wide: Bo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PackageSheet(pkg: UiPackage, onDismiss: () -> Unit) {
+private fun PackageSheet(pkg: UiPackage, advanced: Boolean, onDismiss: () -> Unit) {
+    var showPermissions by rememberSaveable(pkg.id) { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -680,20 +726,33 @@ private fun PackageSheet(pkg: UiPackage, onDismiss: () -> Unit) {
                 }
             }
             MetadataRow("버전", pkg.versionName.ifBlank { "확인할 수 없음" })
-            MetadataRow("파일 크기", formatBytes(pkg.sizeBytes))
-            MetadataRow("APK 수", "${pkg.splitCount}개")
-            MetadataRow("최소 Android API", pkg.minSdk.toString())
-            if (pkg.targetSdk > 0) MetadataRow("대상 Android API", pkg.targetSdk.toString())
+            MetadataRow("앱 파일", "${formatBytes(pkg.sizeBytes)} · ${pkg.splitCount}개")
+            if (pkg.obbCount > 0) MetadataRow("추가 데이터", "${formatBytes(pkg.obbBytes)} · ${pkg.obbCount}개")
+            if (pkg.pendingData) InfoNotice("앱 설치는 완료됐어요. 추가 데이터 설치를 마치면 사용할 수 있어요.")
+            if (advanced) {
+                MetadataRow("최소 Android API", pkg.minSdk.toString())
+                if (pkg.targetSdk > 0) MetadataRow("대상 Android API", pkg.targetSdk.toString())
+            }
             pkg.warnings.forEach { InfoNotice(it, warning = true) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text("요청하는 권한", style = MaterialTheme.typography.titleMedium)
-            if (pkg.permissions.isEmpty()) Text("표시할 요청 권한이 없어요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { pkg.permissions.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } } }
-            if (pkg.certificateSha256.isNotBlank()) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showPermissions = !showPermissions }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("요청하는 권한 ${pkg.permissions.size}개", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Icon(if (showPermissions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = if (showPermissions) "권한 접기" else "권한 펼치기")
+            }
+            if (showPermissions) {
+                if (pkg.permissions.isEmpty()) Text("표시할 요청 권한이 없어요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { pkg.permissions.forEach { permission ->
+                    Column {
+                        Text(permissionTitle(permission), style = MaterialTheme.typography.bodySmall)
+                        if (advanced) Text(permission, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } } }
+            }
+            if (advanced && pkg.certificateSha256.isNotBlank()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Text("서명 인증서 SHA-256", style = MaterialTheme.typography.titleMedium)
                 SelectionContainer { Text(formatFingerprints(pkg.certificateSha256), fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Text("서명 지문은 앱의 출처를 비교하는 정보예요. 안전성을 보증하지는 않아요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("서명 지문으로 앱의 출처를 비교할 수 있어요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             PrimaryButton("확인", onDismiss)
         }
@@ -704,22 +763,63 @@ private fun PackageSheet(pkg: UiPackage, onDismiss: () -> Unit) {
 @Composable
 private fun SettingsSheet(state: UiState, actions: UiActions, onDismiss: () -> Unit) {
     var forgetConfirm by remember { mutableStateOf(false) }
+    var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     val busy = state.operationBusy()
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("설정", style = MaterialTheme.typography.headlineMedium)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppMark(44)
-                Column { Text("OneInstall", style = MaterialTheme.typography.titleMedium); Text(state.versionName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    val settings = state.settings
+    LaunchedEffect(settings.advancedMode) { if (!settings.advancedMode) showDiagnostics = false }
+    BackHandler(enabled = showDiagnostics) { showDiagnostics = false }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
+        if (showDiagnostics && settings.advancedMode) {
+            DiagnosticsContent(state, actions) { showDiagnostics = false }
+        } else {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Text("설정", style = MaterialTheme.typography.headlineMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AppMark(44)
+                    Column { Text("OneInstall", style = MaterialTheme.typography.titleMedium); Text(state.versionName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                Text("설치 편의", style = MaterialTheme.typography.titleMedium)
+                SettingsSwitch("실패해도 다음 앱 계속 설치", "한 앱에 문제가 생겨도 나머지 앱은 설치해요", settings.continueOnFailure, !busy, "continue_on_failure") { actions.updateSettings(settings.copy(continueOnFailure = it)) }
+                SettingsSwitch("설치 후 임시 파일 자동 정리", "설치가 끝난 파일의 임시 복사본을 정리해요", settings.cleanupAfterInstall, !busy, "cleanup_after_install") { actions.updateSettings(settings.copy(cleanupAfterInstall = it)) }
+                SettingsRow(Icons.Rounded.CleaningServices, "임시 파일 정리", formatBytes(state.cacheBytes), !busy, actions::clearCache)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingsSwitch("고급 모드", "개발자용 설치 옵션과 오류 로그를 표시해요", settings.advancedMode, !busy, "advanced_mode") { enabled ->
+                    actions.updateSettings(if (enabled) settings.copy(advancedMode = true) else settings.copy(advancedMode = false, grantRuntimePermissions = false, bypassLowTargetSdkBlock = false))
+                }
+                if (settings.advancedMode) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.Code, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text("개발자용 설치 옵션", style = MaterialTheme.typography.titleMedium)
+                        }
+                        EngineCard(state.engine, busy, actions::selectEngine)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        SettingsSwitch(
+                            "요청한 런타임 권한 모두 허용",
+                            "앱이 요청한 카메라·마이크 등의 권한을 설치할 때 허용해요. ADB 연결이 필요해요.",
+                            settings.grantRuntimePermissions, !busy, "grant_runtime_permissions",
+                        ) { actions.updateSettings(settings.copy(grantRuntimePermissions = it)) }
+                        if (settings.grantRuntimePermissions) InfoNotice("접근성·알림 접근·다른 앱 위에 표시는 포함되지 않아요. 해당 권한은 Android 설정에서 직접 허용해야 해요.")
+                        SettingsSwitch(
+                            "오래된 Android용 앱 설치 허용",
+                            if (Build.VERSION.SDK_INT >= 34) "낮은 대상 SDK로 차단된 앱의 ADB 설치를 시도해요. 앱 실행 호환성은 달라질 수 있어요." else "Android 14 이상에서 사용할 수 있어요.",
+                            settings.bypassLowTargetSdkBlock, !busy && Build.VERSION.SDK_INT >= 34, "bypass_low_target",
+                        ) { actions.updateSettings(settings.copy(bypassLowTargetSdkBlock = it)) }
+                        SettingsRow(Icons.Rounded.BugReport, "오류·작업 로그 보기", "설치 결과와 연결 상태를 확인하고 내보내요", onClick = { showDiagnostics = true })
+                        Text("고급 모드를 끄면 설치 방식은 자동으로 돌아가고 고급 설치 옵션도 꺼져요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("연결 및 앱 정보", style = MaterialTheme.typography.titleMedium)
+                SettingsRow(Icons.Rounded.LinkOff, "기기 연결 종료", "무선 디버깅 설정은 유지돼요", !busy && state.connection.status == UiConnectionStatus.CONNECTED, actions::disconnect)
+                SettingsRow(Icons.Rounded.KeyOff, "저장된 연결 지우기", "다음에 연결할 때 코드를 다시 입력해요", !busy && state.connection.paired) { forgetConfirm = true }
+                SettingsRow(Icons.Rounded.Description, "오픈소스 안내", "사용한 라이브러리와 라이선스", onClick = actions::openLicenses)
+                Text("선택한 파일과 설치 기록은 이 기기에 저장돼요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PrimaryButton("닫기", onDismiss)
             }
-            SettingsRow(Icons.Rounded.CleaningServices, "임시 파일 정리", formatBytes(state.cacheBytes), !busy, actions::clearCache)
-            SettingsRow(Icons.Rounded.LinkOff, "ADB 연결 종료", "기기의 무선 디버깅 설정은 유지돼요", !busy && state.connection.status == UiConnectionStatus.CONNECTED, actions::disconnect)
-            SettingsRow(Icons.Rounded.KeyOff, "저장된 연결 지우기", "다음에 연결할 때 코드를 다시 입력해요", !busy && state.connection.paired) { forgetConfirm = true }
-            SettingsRow(Icons.Rounded.Description, "오픈소스 안내", "사용한 라이브러리와 라이선스", onClick = actions::openLicenses)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text("파일과 설치 기록은 이 기기에 저장돼요. 회원가입이나 별도 서버 없이 사용할 수 있어요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Android가 요청하는 설치 확인과 보안 정책은 그대로 적용돼요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PrimaryButton("닫기", onDismiss)
         }
     }
     if (forgetConfirm) AlertDialog(
@@ -732,20 +832,78 @@ private fun SettingsSheet(state: UiState, actions: UiActions, onDismiss: () -> U
 }
 
 @Composable
-private fun InstallResultDialog(result: UiResult, actions: UiActions) {
+private fun SettingsSwitch(title: String, detail: String, checked: Boolean, enabled: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .testTag(tag).heightIn(min = 56.dp).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun DiagnosticsContent(state: UiState, actions: UiActions, onBack: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val lines = remember(state.diagnostics) { state.diagnostics.lineSequence().toList() }
+    Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * .85f).dp).padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "설정으로 돌아가기") }
+            Text("오류·작업 로그", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        }
+        Text("이 기기에 저장된 진단 정보예요. 내보낸 파일은 공유 전에 내용을 확인해 주세요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton(onClick = { clipboard.setText(AnnotatedString(state.diagnostics)); copied = true }, enabled = state.diagnostics.isNotBlank(), modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (copied) "복사했어요" else "복사")
+            }
+            FilledTonalButton(onClick = actions::exportDiagnostics, enabled = state.diagnostics.isNotBlank(), modifier = Modifier.weight(1f).testTag("export_diagnostics")) {
+                Icon(Icons.Rounded.FileDownload, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("파일로 저장")
+            }
+        }
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f, fill = false).heightIn(min = 180.dp)) {
+            SelectionContainer {
+                LazyColumn(Modifier.fillMaxWidth().testTag("diagnostic_log"), contentPadding = PaddingValues(14.dp)) {
+                    if (state.diagnostics.isBlank()) item { Text("아직 기록된 로그가 없어요.", style = MaterialTheme.typography.bodySmall) }
+                    else items(lines) { line -> Text(line.ifBlank { " " }, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+        }
+        TextButton(onClick = { confirmClear = true }, enabled = !state.operationBusy() && state.diagnostics.isNotBlank(), modifier = Modifier.align(Alignment.End)) { Text("로그 지우기") }
+    }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false }, title = { Text("진단 로그를 지울까요?") },
+        text = { Text("설치 기록은 유지되고 진단 로그만 지워져요.") },
+        confirmButton = { TextButton(onClick = { confirmClear = false; copied = false; actions.clearDiagnostics() }) { Text("로그 지우기") } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("취소") } },
+    )
+}
+
+@Composable
+private fun InstallResultDialog(result: UiResult, actions: UiActions, needsPairing: Boolean, onConnection: () -> Unit) {
+    val canRetryData = result.partial && !result.retryPackageId.isNullOrBlank()
+    val canOpen = result.success && !result.partial && !result.packageName.isNullOrBlank()
     AlertDialog(
         onDismissRequest = actions::dismissResult,
-        icon = { IconTile(if (result.success) Icons.Rounded.Check else Icons.Rounded.ErrorOutline, success = result.success, error = !result.success) },
+        icon = { IconTile(when { result.partial -> Icons.Rounded.PendingActions; result.success -> Icons.Rounded.Check; else -> Icons.Rounded.ErrorOutline }, success = result.success && !result.partial, error = !result.success && !result.partial) },
         title = { Text(result.title, style = MaterialTheme.typography.headlineSmall) },
         text = { SelectionContainer { Text(result.detail, style = MaterialTheme.typography.bodyMedium) } },
         confirmButton = {
             TextButton(onClick = {
-                if (result.success && !result.packageName.isNullOrBlank()) actions.openApp(result.packageName)
                 actions.dismissResult()
-            }) { Text(if (result.success && !result.packageName.isNullOrBlank()) "앱 열기" else "확인") }
+                if (canRetryData && needsPairing) onConnection()
+                else if (canRetryData) result.retryPackageId?.let(actions::retryData)
+                else if (canOpen) result.packageName?.let(actions::openApp)
+            }) { Text(when { canRetryData -> "추가 데이터 재시도"; canOpen -> "앱 열기"; else -> "확인" }) }
         },
         dismissButton = {
-            if (result.success && !result.packageName.isNullOrBlank()) TextButton(onClick = actions::dismissResult) { Text("닫기") }
+            if (canOpen || canRetryData) TextButton(onClick = actions::dismissResult) { Text(if (canRetryData) "나중에" else "닫기") }
         },
     )
 }
@@ -856,6 +1014,52 @@ private fun formatBytes(bytes: Long): String = when {
 private fun formatDate(timestampMillis: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.KOREAN).format(Date(timestampMillis))
 
 private fun UiState.operationBusy() = importing || progress != null || connection.status in listOf(UiConnectionStatus.PAIRING, UiConnectionStatus.CONNECTING)
+
+private fun UiState.needsAdb() = packages.any { it.obbCount > 0 || it.pendingData } ||
+    (settings.advancedMode && (engine == UiEngine.ADB || settings.grantRuntimePermissions || settings.bypassLowTargetSdkBlock))
+
+private fun UiState.showConnectionSummary() = needsAdb() || connection.paired || connection.status == UiConnectionStatus.CONNECTED
+
+private fun UiConnection.needsPairing() = status != UiConnectionStatus.CONNECTED && !paired
+
+private fun permissionTitle(permission: String): String = when (permission.substringAfterLast('.')) {
+    "CAMERA" -> "카메라"
+    "RECORD_AUDIO" -> "마이크"
+    "ACCESS_FINE_LOCATION" -> "정확한 위치"
+    "ACCESS_COARSE_LOCATION" -> "대략적인 위치"
+    "ACCESS_BACKGROUND_LOCATION" -> "백그라운드 위치"
+    "READ_CONTACTS" -> "연락처 읽기"
+    "WRITE_CONTACTS" -> "연락처 변경"
+    "READ_CALENDAR" -> "캘린더 읽기"
+    "WRITE_CALENDAR" -> "캘린더 변경"
+    "READ_MEDIA_IMAGES" -> "사진 읽기"
+    "READ_MEDIA_VIDEO" -> "동영상 읽기"
+    "READ_MEDIA_AUDIO" -> "음악·오디오 읽기"
+    "READ_MEDIA_VISUAL_USER_SELECTED" -> "선택한 사진·동영상 읽기"
+    "READ_EXTERNAL_STORAGE" -> "저장된 파일 읽기"
+    "WRITE_EXTERNAL_STORAGE" -> "저장된 파일 변경"
+    "POST_NOTIFICATIONS" -> "알림 표시"
+    "BLUETOOTH_CONNECT" -> "블루투스 기기 연결"
+    "BLUETOOTH_SCAN" -> "주변 블루투스 기기 검색"
+    "NEARBY_WIFI_DEVICES" -> "주변 Wi-Fi 기기"
+    "READ_PHONE_STATE" -> "휴대전화 상태 읽기"
+    "CALL_PHONE" -> "전화 걸기"
+    "READ_CALL_LOG" -> "통화 기록 읽기"
+    "READ_SMS" -> "문자 메시지 읽기"
+    "SEND_SMS" -> "문자 메시지 보내기"
+    "BODY_SENSORS" -> "신체 센서"
+    "ACTIVITY_RECOGNITION" -> "신체 활동"
+    "SYSTEM_ALERT_WINDOW" -> "다른 앱 위에 표시"
+    "MANAGE_EXTERNAL_STORAGE" -> "모든 파일 접근"
+    "REQUEST_INSTALL_PACKAGES" -> "앱 설치 요청"
+    "INTERNET" -> "인터넷 연결"
+    "ACCESS_NETWORK_STATE" -> "네트워크 상태 확인"
+    "ACCESS_WIFI_STATE" -> "Wi-Fi 상태 확인"
+    "WAKE_LOCK" -> "작업 중 기기 절전 방지"
+    "FOREGROUND_SERVICE" -> "백그라운드 작업 알림"
+    "VIBRATE" -> "진동"
+    else -> permission.substringAfterLast('.').lowercase(Locale.ROOT).replace('_', ' ')
+}
 
 private fun formatFingerprints(value: String) = value.lines().filter(String::isNotBlank).joinToString("\n\n") { line ->
     val hex = line.filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }

@@ -2,8 +2,16 @@ package dev.junseo.oneinstall.ui
 
 import android.graphics.Bitmap
 
-enum class UiEngine { SYSTEM, ADB }
+enum class UiEngine { AUTO, SYSTEM, ADB }
 enum class UiConnectionStatus { DISCONNECTED, DISCOVERING, PAIRING, CONNECTING, CONNECTED, ERROR }
+
+data class UiSettings(
+    val advancedMode: Boolean = false,
+    val grantRuntimePermissions: Boolean = false,
+    val bypassLowTargetSdkBlock: Boolean = false,
+    val continueOnFailure: Boolean = true,
+    val cleanupAfterInstall: Boolean = true,
+)
 
 data class UiPackage(
     val id: String,
@@ -18,6 +26,9 @@ data class UiPackage(
     val certificateSha256: String = "",
     val warnings: List<String> = emptyList(),
     val icon: Bitmap? = null,
+    val obbCount: Int = 0,
+    val obbBytes: Long = 0,
+    val pendingData: Boolean = false,
 )
 
 data class UiConnection(
@@ -42,6 +53,8 @@ data class UiResult(
     val title: String,
     val detail: String,
     val packageName: String? = null,
+    val partial: Boolean = false,
+    val retryPackageId: String? = null,
 )
 
 data class UiHistory(
@@ -53,19 +66,22 @@ data class UiHistory(
     val success: Boolean,
     val engine: UiEngine,
     val detail: String,
+    val partial: Boolean = false,
 )
 
 data class UiState(
     val packages: List<UiPackage> = emptyList(),
-    val engine: UiEngine = UiEngine.SYSTEM,
+    val engine: UiEngine = UiEngine.AUTO,
     val connection: UiConnection = UiConnection(),
     val importing: Boolean = false,
     val progress: UiProgress? = null,
     val result: UiResult? = null,
     val history: List<UiHistory> = emptyList(),
     val message: String? = null,
-    val versionName: String = "0.1.0-alpha",
+    val versionName: String = "0.2.0",
     val cacheBytes: Long = 0,
+    val settings: UiSettings = UiSettings(),
+    val diagnostics: String = "",
 )
 
 /** UI only: all device and package operations are delegated to the application controller. */
@@ -89,4 +105,9 @@ interface UiActions {
     fun consumeMessage() {}
     fun openApp(packageName: String) {}
     fun openLicenses() {}
+    fun updateSettings(settings: UiSettings) {}
+    fun exportDiagnostics() {}
+    fun clearDiagnostics() {}
+    fun retryData(packageId: String) {}
+    fun movePackage(id: String, direction: Int) {}
 }

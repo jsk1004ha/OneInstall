@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.junseo.oneinstall.ConsumerPolicyTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-03T03:52:33.876Z" hostname="ae980125b6eb" time="0.13">
+  <properties/>
+  <testcase name="consumerDefaultUsesSystemWithoutPairingAndReusesAnActiveConnection" classname="dev.junseo.oneinstall.ConsumerPolicyTest" time="0.001"/>
+  <testcase name="oversizedOrPrivateKeyDiagnosticsStayBounded" classname="dev.junseo.oneinstall.ConsumerPolicyTest" time="0.022"/>
+  <testcase name="logsRemoveCredentialsAndDocumentPathsButKeepUsefulErrorCodes" classname="dev.junseo.oneinstall.ConsumerPolicyTest" time="0.104"/>
+  <testcase name="permissionsNeedAdbEvenIfTheStoredPreferenceIsSystem" classname="dev.junseo.oneinstall.ConsumerPolicyTest" time="0.0"/>
+  <testcase name="unsupportedPlatformNeverReceivesLowTargetOption" classname="dev.junseo.oneinstall.ConsumerPolicyTest" time="0.0"/>
+  <testcase name="turningAdvancedOffMakesStalePermissionAndBypassFlagsIneffective" classname="dev.junseo.oneinstall.ConsumerPolicyTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

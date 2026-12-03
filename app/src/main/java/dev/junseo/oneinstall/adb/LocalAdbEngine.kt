@@ -12,10 +12,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,15 +27,21 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.CRC32
+import java.util.zip.ZipFile
 
 /**
  * Local-only wireless-debugging client. No daemon, tcpip mode, global settings edits or remote host input.
- * All privileged commands are fixed package-installer commands; user file names never enter a shell command.
+ * Privileged operations are limited to package sessions and verified OBB files for the selected package.
+ * Archive entry paths and display labels never enter a shell command.
  */
 class LocalAdbEngine(context: Context) {
     private val app = context.applicationContext
@@ -88,7 +96,12 @@ class LocalAdbEngine(context: Context) {
     }
 
     /** Uses one PackageManager session and sequential writes over a reused, authenticated TLS transport. */
-    suspend fun install(parts: List<AdbApk>, onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<String> = serialized {
+    suspend fun install(parts: List<AdbApk>, onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<String> =
+        install(parts, AdbInstallOptions(), onProgress = onProgress)
+
+    suspend fun install(parts: List<AdbApk>, options: AdbInstallOptions,
+                        onCommitted: suspend () -> Unit = {},
+                        onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<String> = serialized {
         require(parts.isNotEmpty() && parts.size <= 256) { "설치할 APK를 선택해 주세요" }
         parts.forEach { require(it.file.isFile && it.file.length() > 0L) { "APK 파일이 없거나 비어 있어요" } }
         val total = parts.fold(0L) { sum, apk -> Math.addExact(sum, apk.file.length()) }
@@ -105,11 +118,13 @@ class LocalAdbEngine(context: Context) {
             timedOut.set(true)
             runCatching { adb.close() }
         }
+        val keepAlive = keepAliveDuring(adb)
         try {
-            val created = command(adb, "cmd package install-create -r --user current -S $total")
+            val userId = currentUserId(adb)
+            val created = command(adb, AdbCommandPolicy.installCreate(total, userId, options, Build.VERSION.SDK_INT))
             session = parseSessionId(created) ?: throw IOException(explainInstallFailure(created))
             // Persist the exact session we own before streaming, for cleanup after process death.
-            prefs.edit().putInt("pendingSession", session).commit()
+            check(prefs.edit().putInt("pendingSession", session).commit()) { "설치 복구 정보를 저장하지 못했어요. 저장 공간을 확인해 주세요." }
             var sent = 0L
             var lastProgressAt = 0L
             onProgress(0L, total)
@@ -145,6 +160,9 @@ class LocalAdbEngine(context: Context) {
             if (!response.trimStart().startsWith("Success")) throw IOException(explainInstallFailure(response))
             committed = true
             prefs.edit().remove("pendingSession").apply()
+            // Persist a dependent OBB job before a cancelled Main continuation can lose this known
+            // commit result. A missing/ambiguous response never reaches this callback.
+            withContext(NonCancellable) { onCommitted() }
             mutableState.update { it.copy(phase = AdbPhase.READY, detail = "설치를 마쳤어요") }
             onProgress(total, total)
             "설치를 마쳤어요"
@@ -153,17 +171,124 @@ class LocalAdbEngine(context: Context) {
             throw error
         } finally {
             deadline.cancel()
+            keepAlive.cancel()
             if (!committed && session != null) {
-                withContext(NonCancellable + Dispatchers.IO) {
-                    // If disconnected, leave the exact ID for the next successful connection to abandon.
-                    if (adb.isConnected && adb.isConnectionEstablished) runCatching {
-                        command(adb, "cmd package install-abandon $session")
-                        prefs.edit().remove("pendingSession").apply()
-                    }
-                }
+                cleanupPendingSession(adb, session)
             }
             scheduleIdle()
         }
+    }
+
+    /** Check the actual shell capability before installing an APK that needs expansion data. */
+    suspend fun checkObbAccess(packageName: String, requiredBytes: Long): Result<Unit> = serialized {
+        AdbCommandPolicy.validatePackage(packageName)
+        require(requiredBytes in 1..AdbCommandPolicy.MAX_OBB_BYTES) { "추가 데이터 크기가 올바르지 않아요" }
+        connectLocked(null)
+        val adb = connection ?: throw IOException("연결이 끊어졌어요")
+        val user = currentUserId(adb)
+        try {
+            probeObbAccess(adb, user, packageName, requiredBytes)
+            mutableState.update { it.copy(phase = AdbPhase.READY, detail = "추가 데이터를 설치할 준비가 됐어요") }
+        } finally { scheduleIdle() }
+    }
+
+    /**
+     * Streams OBBs from the retained archive without a second full decompressed copy.
+     * Each replacement is atomic; the caller must represent APK-success/OBB-failure as a partial result.
+     * This is file-level retry, not byte-offset resume or an atomic transaction across multiple OBB files.
+     */
+    suspend fun installObb(packageName: String, parts: List<AdbObb>, expectedVersionCode: Long? = null,
+                           onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<Unit> = serialized {
+        AdbCommandPolicy.validatePackage(packageName)
+        require(parts.isNotEmpty() && parts.size <= 2) { "main·patch 추가 데이터 파일을 확인해 주세요" }
+        require(parts.map { it.fileName }.distinct().size == parts.size) { "같은 추가 데이터 파일이 여러 개예요" }
+        parts.forEach {
+            require(it.archive.isFile && it.size in 1..AdbCommandPolicy.MAX_OBB_BYTES) { "추가 데이터 원본을 찾지 못했어요" }
+            AdbCommandPolicy.validateArchiveEntry(it.entryName)
+        }
+        val total = parts.fold(0L) { acc, part -> Math.addExact(acc, part.size) }
+        require(total <= AdbCommandPolicy.MAX_OBB_BYTES) { "추가 데이터는 한 번에 16GB까지 처리할 수 있어요" }
+        connectLocked(null)
+        val adb = connection ?: throw IOException("연결이 끊어졌어요")
+        val user = currentUserId(adb)
+        mutableState.update { it.copy(phase = AdbPhase.INSTALLING, detail = "추가 데이터를 설치하고 있어요") }
+        val timedOut = AtomicBoolean(false)
+        // Slow storage still gets a bounded window. Cancellation closes the socket immediately.
+        val deadlineMs = (120_000L + total / (128L * 1024) * 1_000L).coerceAtMost(2 * 60 * 60_000L)
+        val deadline = scope.launch { delay(deadlineMs); timedOut.set(true); runCatching { adb.close() } }
+        val keepAlive = keepAliveDuring(adb)
+        var sent = 0L
+        var lastProgressAt = 0L
+        val buffer = ByteArray(64 * 1024)
+        onProgress(0L, total)
+        try {
+            verifyInstalledPackageLocked(adb, user, packageName, expectedVersionCode)
+            // APK installation may have consumed space since the initial preflight.
+            probeObbAccess(adb, user, packageName, total)
+            for (part in parts) {
+                currentCoroutineContext().ensureActive()
+                val paths = AdbCommandPolicy.obbPaths(user, packageName, part.fileName, UUID.randomUUID().toString())
+                recordPendingObb(paths.temporary, true)
+                try {
+                    ZipFile(part.archive).use { zip ->
+                        val entry = zip.getEntry(part.entryName) ?: throw IOException("원본에 추가 데이터가 없어요. 파일을 다시 선택해 주세요.")
+                        require(!entry.isDirectory && entry.size == part.size && entry.crc >= 0) { "추가 데이터 원본이 변경됐어요" }
+                        if (part.crc >= 0 && part.crc != entry.crc) throw IOException("추가 데이터 원본이 변경됐어요")
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        val crc = CRC32()
+                        var written = 0L
+                        val stream = adb.open("exec:" + AdbCommandPolicy.shell(AdbCommandPolicy.receiveScript(paths, part.size)))
+                        try {
+                            val output = stream.openOutputStream()
+                            zip.getInputStream(entry).use { input ->
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    if (count == 0) continue
+                                    if (count.toLong() > part.size - written) throw IOException("추가 데이터 크기가 선언과 달라요")
+                                    digest.update(buffer, 0, count); crc.update(buffer, 0, count)
+                                    runInterruptible { output.write(buffer, 0, count) }
+                                    written += count; sent += count
+                                    val now = SystemClock.elapsedRealtime()
+                                    if (sent == total || now - lastProgressAt >= 100L) {
+                                        onProgress(sent, total); lastProgressAt = now
+                                    }
+                                }
+                            }
+                            if (written != part.size || crc.value != entry.crc)
+                                throw IOException("추가 데이터가 손상됐어요. 기존 파일은 교체하지 않았어요.")
+                            output.flush()
+                            val response = runInterruptible { readResponse(stream.openInputStream()) }
+                            if (AdbCommandPolicy.receivedBytes(response) != part.size)
+                                throw IOException("추가 데이터를 전송하지 못했어요. 저장소 접근과 여유 공간을 확인해 주세요.\n${response.take(1200)}")
+                        } finally { runCatching { stream.close() } }
+                        currentCoroutineContext().ensureActive()
+                        mutableState.update { it.copy(detail = "추가 데이터가 온전히 전달됐는지 확인하고 있어요") }
+                        val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                        val published = command(adb, AdbCommandPolicy.shell(AdbCommandPolicy.publishScript(paths, part.size, hash)))
+                        if (published.trim() != "ONEINSTALL_OBB_READY")
+                            throw IOException("추가 데이터 확인 또는 배치를 마치지 못했어요. 다시 시도해 주세요.\n${published.take(1200)}")
+                        recordPendingObb(paths.temporary, false)
+                    }
+                } finally { cleanupPendingObb(adb, paths.temporary) }
+            }
+            mutableState.update { it.copy(phase = AdbPhase.READY, detail = "추가 데이터 설치를 마쳤어요") }
+            onProgress(total, total)
+        } catch (error: Throwable) {
+            if (timedOut.get()) throw IOException("추가 데이터 응답 시간이 초과됐어요. 앱은 유지되며 데이터만 다시 시도할 수 있어요.", error)
+            throw error
+        } finally { deadline.cancel(); keepAlive.cancel(); scheduleIdle() }
+    }
+
+    /** A resumed OBB job must still target the APK version originally approved by the user. */
+    suspend fun verifyInstalledPackage(packageName: String, versionCode: Long): Result<Unit> = serialized {
+        AdbCommandPolicy.validatePackage(packageName)
+        require(versionCode >= 0)
+        connectLocked(null)
+        val adb = connection ?: throw IOException("연결이 끊어졌어요")
+        try { verifyInstalledPackageLocked(adb, currentUserId(adb), packageName, versionCode) }
+        finally { scheduleIdle() }
     }
 
     /** Interrupts current work and releases discovery, pairing sockets and transport. */
@@ -187,8 +312,10 @@ class LocalAdbEngine(context: Context) {
             operationMutex.withLock {
                 // Preserve a pending session ID so it can be abandoned after registering again.
                 val pending = prefs.getInt("pendingSession", -1)
+                val pendingObb = prefs.getStringSet("pendingObbPaths", emptySet()).orEmpty().toSet()
                 prefs.edit().clear().apply()
                 if (pending >= 0) prefs.edit().putInt("pendingSession", pending).apply()
+                if (pendingObb.isNotEmpty()) prefs.edit().putStringSet("pendingObbPaths", pendingObb).apply()
                 vault.clear()
                 mutableState.value = AdbState(detail = "연결 정보를 지웠어요. 다시 등록해 주세요")
             }
@@ -239,15 +366,111 @@ class LocalAdbEngine(context: Context) {
         prefs.edit().putInt("connectPort", port).putBoolean("paired", true).apply()
         // Cleanup only our explicitly recorded failed/stale session; never enumerate or touch other installers.
         val pending = prefs.getInt("pendingSession", -1)
-        if (pending >= 0) {
-            runCatching { command(adb, "cmd package install-abandon $pending") }
-                .onSuccess { prefs.edit().remove("pendingSession").apply() }
+        if (pending >= 0) cleanupPendingSession(adb, pending)
+        // Delete only exact temporary OBB paths written by this app in a previous interrupted operation.
+        prefs.getStringSet("pendingObbPaths", emptySet()).orEmpty().toList().forEach { path ->
+            if (AdbCommandPolicy.isOwnedTemporaryPath(path)) cleanupPendingObb(adb, path)
+            else recordPendingObb(path, false)
         }
         mutableState.update { it.copy(phase = AdbPhase.READY, detail = "연결됐어요", connectPort = port, paired = true) }
     }
 
     private suspend fun command(adb: AdbConnection, command: String): String = runInterruptible {
         adb.open("exec:$command").use { stream -> readResponse(stream.openInputStream()) }
+    }
+
+    /**
+     * SHA-256 of a large expansion file and PackageManager commit can legitimately be silent
+     * longer than the transport's read timeout. A tiny independent stream keeps the authenticated
+     * connection active; the operation-specific deadline still bounds a stuck install/hash.
+     */
+    private fun keepAliveDuring(adb: AdbConnection): Job = scope.launch {
+        while (isActive) {
+            delay(20_000L)
+            try {
+                withTimeout(8_000L) {
+                    if (command(adb, "echo ONEINSTALL_ACTIVE").trim() != "ONEINSTALL_ACTIVE")
+                        throw IOException("기기 연결 응답을 확인하지 못했어요")
+                }
+            }
+            catch (_: TimeoutCancellationException) { runCatching { adb.close() }; break }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { runCatching { adb.close() }; break }
+        }
+    }
+
+    private suspend fun cleanupPendingSession(adb: AdbConnection, session: Int) = withContext(NonCancellable + Dispatchers.IO) {
+        // If disconnected, retain the exact ID for the next successful connection. Cleanup itself
+        // must not make cancellation wait for the transport's much longer read timeout.
+        if (!adb.isConnected || !adb.isConnectionEstablished) return@withContext
+        val watchdog = scope.launch { delay(8_000L); runCatching { adb.close() } }
+        try {
+            runCatching { command(adb, "cmd package install-abandon $session") }
+                .onSuccess { response ->
+                    // Android may already have removed a completed/abandoned session. Preserve
+                    // other failures for a later cleanup attempt instead of silently losing it.
+                    if (response.trim() == "Success" ||
+                        response.contains("Unknown session $session") || response.contains("Unknown session ID $session"))
+                        prefs.edit().remove("pendingSession").apply()
+                }
+        } finally { watchdog.cancel() }
+    }
+
+    private suspend fun currentUserId(adb: AdbConnection): Int {
+        val response = command(adb, "cmd activity get-current-user").trim()
+        val id = response.takeIf { it.matches(Regex("[0-9]{1,5}")) }?.toIntOrNull()
+            ?: throw IOException("Android 사용자 정보를 확인하지 못했어요")
+        // Android allocates a 100000-UID range per user. Never operate on another user's personal storage.
+        if (id !in 0..21474 || id != android.os.Process.myUid() / 100_000)
+            throw IOException("현재 사용자와 앱의 프로필이 달라요. 같은 프로필에서 OneInstall을 열어 주세요.")
+        return id
+    }
+
+    private suspend fun verifyInstalledPackageLocked(adb: AdbConnection, userId: Int, packageName: String, versionCode: Long?) {
+        AdbCommandPolicy.validatePackage(packageName)
+        val output = command(adb, "cmd package list packages --user $userId --show-versioncode $packageName")
+        val installedVersion = AdbCommandPolicy.installedVersion(output, packageName)
+            ?: throw IOException("추가 데이터를 받을 앱을 찾지 못했어요. 앱을 먼저 다시 설치해 주세요.")
+        if (versionCode != null && installedVersion != versionCode)
+            throw IOException("설치된 앱의 버전이 바뀌었어요. 추가 데이터 파일을 다시 선택하고 앱부터 설치해 주세요.")
+    }
+
+    private fun recordPendingObb(path: String, add: Boolean) {
+        val paths = prefs.getStringSet("pendingObbPaths", emptySet()).orEmpty().toMutableSet()
+        if (add) {
+            require(AdbCommandPolicy.isOwnedTemporaryPath(path))
+            paths.add(path)
+        } else paths.remove(path)
+        // Durably retain only our paths before starting any write, so process death can be cleaned up.
+        val saved = prefs.edit().putStringSet("pendingObbPaths", paths).commit()
+        if (add && !saved) throw IOException("추가 데이터 복구 정보를 저장하지 못했어요. 저장 공간을 확인해 주세요.")
+    }
+
+    private suspend fun probeObbAccess(adb: AdbConnection, user: Int, packageName: String, requiredBytes: Long) {
+        val directory = AdbCommandPolicy.obbDirectory(user, packageName)
+        val token = UUID.randomUUID().toString()
+        val probe = "$directory/.oneinstall-$token.part"
+        recordPendingObb(probe, true)
+        val watchdog = scope.launch { delay(30_000L); runCatching { adb.close() } }
+        try {
+            val response = command(adb, AdbCommandPolicy.shell(AdbCommandPolicy.probeScript(directory, token)))
+            val available = try { AdbCommandPolicy.availableBytes(response) }
+            catch (error: IOException) { throw IOException("${error.message}\n${response.take(1200)}".trim(), error) }
+            val reserve = 64L * 1024 * 1024
+            if (available < requiredBytes || available - requiredBytes < reserve)
+                throw IOException("추가 데이터를 준비할 저장 공간이 부족해요. 기존 파일을 보존하며 교체할 여유 공간이 필요해요.")
+        } finally { watchdog.cancel(); cleanupPendingObb(adb, probe) }
+    }
+
+    private suspend fun cleanupPendingObb(adb: AdbConnection, path: String) = withContext(NonCancellable + Dispatchers.IO) {
+        if (!AdbCommandPolicy.isOwnedTemporaryPath(path)) return@withContext
+        if (adb.isConnected && adb.isConnectionEstablished) {
+            val watchdog = scope.launch { delay(8_000L); runCatching { adb.close() } }
+            try {
+                runCatching { command(adb, AdbCommandPolicy.shell(AdbCommandPolicy.cleanupScript(path) + " && printf 'ONEINSTALL_CLEANED\\n'")) }
+                    .onSuccess { if (it.trim() == "ONEINSTALL_CLEANED") recordPendingObb(path, false) }
+            } finally { watchdog.cancel() }
+        }
     }
 
     private fun readResponse(input: java.io.InputStream): String {
