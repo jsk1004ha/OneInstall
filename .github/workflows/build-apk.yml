@@ -26,8 +26,20 @@ jobs:
             "$MANAGER" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0"
           fi
           chmod +x gradlew
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Configure Maven Central mirror for CI
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("settings.gradle.kts")
+          text = p.read_text()
+          old = "mavenCentral()"
+          new = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral()'
+          assert text.count(old) == 2, "Unexpected repository configuration"
+          p.write_text(text.replace(old, new))
+          PY
       - name: Build release and debug APKs
-        run: ./gradlew --no-daemon :app:assembleRelease :app:assembleDebug
+        run: ./gradlew --no-daemon --max-workers=2 :app:assembleRelease :app:assembleDebug
       - name: Collect APKs and offline signing tool
         run: |
           mkdir -p dist
