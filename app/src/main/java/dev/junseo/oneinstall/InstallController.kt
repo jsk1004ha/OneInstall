@@ -18,6 +18,8 @@ import dev.junseo.oneinstall.packages.InstallErrors
 import dev.junseo.oneinstall.packages.NativePackageInstaller
 import dev.junseo.oneinstall.packages.PackageImporter
 import dev.junseo.oneinstall.packages.PreparedPackage
+import dev.junseo.oneinstall.packages.CheckStatus
+import dev.junseo.oneinstall.packages.CompatibilityAnalyzer
 import dev.junseo.oneinstall.ui.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -184,12 +186,20 @@ class InstallController(private val context: Context) {
         var apkDone = pkg.id in pendingData
         var journalSaved = apkDone
         try {
+            if (!apkDone) {
+                val blockers = pkg.analysis?.compatibility?.checks.orEmpty().filter { it.status == CheckStatus.BLOCKED }
+                check(blockers.isEmpty()) { blockers.joinToString("\n") { it.detail } }
+                check(pkg.minSdk <= Build.VERSION.SDK_INT) { "이 앱은 현재 기기보다 높은 Android 버전이 필요해요." }
+                // Space can change while files wait in the queue. Check it again before staging.
+                val available = withContext(Dispatchers.IO) { CompatibilityAnalyzer.storageAvailableBytes(context) }
+                if (available >= 0) check(available >= pkg.totalBytes) { "설치 파일을 전달할 저장 공간이 부족해요. 공간을 비운 뒤 다시 시도해 주세요." }
+            }
             diagnostics.record(if (apkDone) "DATA_RETRY" else "INSTALL", "${pkg.packageName} v${pkg.versionCode}; engine=$engine; grantRuntime=${settings.grantRuntimePermissions}; lowTarget=${settings.bypassLowTargetSdkBlock}")
             if (engine == UiEngine.ADB) {
                 updateProgress("설치를 준비하고 있어요", subtitle)
                 adb.connect().getOrThrow()
                 if (apkDone) verifyVisibleInstalledSigner(pkg)
-                if (pkg.requiresAdb) adb.checkObbAccess(pkg.packageName, pkg.obbBytes).getOrThrow()
+                if (pkg.requiresAdb && !apkDone) adb.checkObbAccess(pkg.packageName, pkg.obbBytes).getOrThrow()
             }
             if (!apkDone) {
                 val result = if (engine == UiEngine.ADB) {
@@ -213,7 +223,12 @@ class InstallController(private val context: Context) {
                 updateProgress("추가 데이터를 설치하고 있어요", subtitle, 0f)
                 adb.installObb(pkg.packageName,
                     pkg.obbParts.map { AdbObb(it.archive, it.entryName, it.fileName, it.size, it.crc) },
-                    expectedVersionCode = pkg.versionCode) { count, total ->
+                    expectedVersionCode = pkg.versionCode,
+                    completedFiles = withContext(Dispatchers.IO) { dataJournal.completedObbs(pkg) },
+                    onFileVerified = { fileName, sha256 ->
+                        withContext(Dispatchers.IO) { dataJournal.markObbComplete(pkg, fileName, sha256) }
+                        diagnostics.record("DATA_CHECKPOINT", "${pkg.packageName}; $fileName 완료")
+                    }) { count, total ->
                     updateProgress("추가 데이터를 설치하고 있어요", subtitle, ratio(count, total))
                 }.getOrThrow()
             }
@@ -401,10 +416,11 @@ class InstallController(private val context: Context) {
         val pendingSnapshot = pendingData.toSet()
         val packages = snapshot.map { pkg ->
             val cached = packageUiCache[pkg.id] ?: withContext(Dispatchers.Default) {
-                UiPackage(pkg.id, pkg.label, pkg.packageName, pkg.versionName, pkg.totalInstallBytes,
+                UiPackage(pkg.id, pkg.label, pkg.packageName, pkg.versionName, pkg.totalBytes,
                     splitCount = pkg.parts.size, minSdk = pkg.minSdk, targetSdk = pkg.targetSdk,
                     permissions = pkg.permissions, certificateSha256 = pkg.signerSha256.joinToString("\n"), warnings = pkg.warnings,
-                    icon = runCatching { pkg.icon?.toBitmap(96, 96) }.getOrNull(), obbCount = pkg.obbParts.size, obbBytes = pkg.obbBytes)
+                    icon = runCatching { pkg.icon?.toBitmap(96, 96) }.getOrNull(), obbCount = pkg.obbParts.size, obbBytes = pkg.obbBytes,
+                    analysis = pkg.analysis)
             }.also { packageUiCache[pkg.id] = it }
             cached.copy(pendingData = pkg.id in pendingSnapshot)
         }

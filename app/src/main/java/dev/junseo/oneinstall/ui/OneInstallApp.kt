@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,6 +56,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.junseo.oneinstall.packages.CheckStatus
+import dev.junseo.oneinstall.packages.CompatibilityCheck
+import dev.junseo.oneinstall.packages.CompatibilityReport
+import dev.junseo.oneinstall.packages.PackageAnalysis
+import dev.junseo.oneinstall.packages.SplitDecision
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -156,7 +162,10 @@ fun OneInstallApp(state: UiState, actions: UiActions) {
             }
         }
         if (showSettings) SettingsSheet(state, actions, onDismiss = { showSettings = false })
-        inspectedPackage?.let { pkg -> PackageSheet(pkg, state.settings.advancedMode, onDismiss = { inspectedPackage = null }) }
+        inspectedPackage?.let { inspected ->
+            val pkg = state.packages.firstOrNull { it.id == inspected.id } ?: inspected
+            PackageSheet(pkg, state.settings.advancedMode, onDismiss = { inspectedPackage = null })
+        }
         state.result?.let { InstallResultDialog(it, actions, state.connection.needsPairing()) { destination = 1 } }
     }
 }
@@ -328,7 +337,7 @@ private fun AutomaticInstallCard(state: UiState) {
             }
         }
         Spacer(Modifier.height(18.dp))
-        listOf("기기에 맞는 분할 파일 자동 선택", "설치 전 파일과 서명 확인").forEach { text ->
+        listOf("기기에 맞는 분할 파일 자동 선택", "설치 전 호환성과 서명 확인", "필요한 앱 파일만 추출해 임시 용량 절약").forEach { text ->
             Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Check, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -398,7 +407,7 @@ private fun PackageSelectionCard(state: UiState, actions: UiActions, onInspect: 
                 if (index > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(
-                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onInspect(pkg) }.padding(vertical = 10.dp),
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onInspect(pkg) }.testTag("inspect_${pkg.id}").padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -406,13 +415,20 @@ private fun PackageSelectionCard(state: UiState, actions: UiActions, onInspect: 
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(pkg.label, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("${pkg.versionName.ifBlank { "버전 미확인" }} · ${formatBytes(pkg.sizeBytes + pkg.obbBytes)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (pkg.obbCount > 0) Text("추가 데이터 ${pkg.obbCount}개 · ${formatBytes(pkg.obbBytes)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            else if (pkg.splitCount > 1) Text("기기에 맞는 파일 ${pkg.splitCount}개", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            val splitReport = pkg.analysis?.splits
+                            if (splitReport != null && splitReport.totalCount > 1) {
+                                Text("분할 APK ${splitReport.totalCount}개 중 ${splitReport.selectedCount}개 선택", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("split_count_${pkg.id}"))
+                            } else if (pkg.splitCount > 1) Text("기기에 맞는 파일 ${pkg.splitCount}개", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            if (pkg.obbCount > 0) Text("추가 데이터 ${pkg.obbCount}개 · ${formatBytes(pkg.obbBytes)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("obb_count_${pkg.id}"))
                         }
                     }
                     IconButton(onClick = { actions.removePackage(pkg.id) }, enabled = !busy) {
                         Icon(Icons.Rounded.Close, "${pkg.label} 선택 해제", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                }
+                pkg.analysis?.let { analysis ->
+                    AnalysisSummary(analysis.compatibility, onClick = { onInspect(pkg) }, modifier = Modifier.testTag("analysis_summary_${pkg.id}"))
+                    Spacer(Modifier.height(8.dp))
                 }
                 if (reorder && state.packages.size > 1) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -448,6 +464,7 @@ private fun InstallActionBar(state: UiState, actions: UiActions, wide: Boolean, 
     val busy = state.operationBusy()
     val needsConnection = state.needsAdb() && state.connection.needsPairing()
     val onlyPendingData = state.packages.all { it.pendingData }
+    val blockedCount = state.packages.count { !it.pendingData && it.analysis?.compatibility?.hasBlockers == true }
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp) {
         Box(Modifier.fillMaxWidth().then(if (wide) Modifier.navigationBarsPadding() else Modifier).padding(horizontal = 24.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
@@ -457,10 +474,13 @@ private fun InstallActionBar(state: UiState, actions: UiActions, wide: Boolean, 
                         Text(formatBytes(state.packages.sumOf { if (it.pendingData) it.obbBytes else it.sizeBytes + it.obbBytes }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                if (!busy && blockedCount > 0) {
+                    Text("설치할 수 없는 앱 ${blockedCount}개를 확인한 뒤 선택에서 빼 주세요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 10.dp).testTag("install_blocker_notice"))
+                }
                 PrimaryButton(
-                    text = when { state.importing -> "파일 확인 중"; state.progress != null -> "설치 진행 중"; busy -> "기기에 연결 중"; needsConnection -> "연결하고 설치하기"; onlyPendingData -> "추가 데이터 다시 설치"; state.packages.size == 1 -> "설치하기"; else -> "${state.packages.size}개 앱 설치하기" },
+                    text = when { state.importing -> "파일 확인 중"; state.progress != null -> "설치 진행 중"; busy -> "기기에 연결 중"; blockedCount > 0 -> "호환성 확인 필요"; needsConnection -> "연결하고 설치하기"; onlyPendingData -> "추가 데이터 다시 설치"; state.packages.size == 1 -> "설치하기"; else -> "${state.packages.size}개 앱 설치하기" },
                     onClick = if (needsConnection) onConnection else actions::install,
-                    enabled = !busy,
+                    enabled = !busy && blockedCount == 0,
                     loading = busy,
                     modifier = Modifier.testTag("install_selected"),
                 )
@@ -712,12 +732,187 @@ private fun HistoryScreen(history: List<UiHistory>, actions: UiActions, wide: Bo
     )
 }
 
+@Composable
+private fun AnalysisSummary(report: CompatibilityReport, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val status = report.summaryStatus()
+    Surface(
+        color = statusColor(status).copy(alpha = .07f), shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Icon(statusIcon(status), null, Modifier.size(20.dp), tint = statusColor(status))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(report.summaryTitle(), style = MaterialTheme.typography.labelMedium, color = statusColor(status))
+                Text("설치 전 분석 결과 보기", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun PackageAnalysisContent(packageId: String, analysis: PackageAnalysis, advanced: Boolean) {
+    val report = analysis.compatibility
+    val splits = analysis.splits
+    val preparation = analysis.preparation
+    var showChecks by rememberSaveable(packageId) { mutableStateOf(report.hasBlockers) }
+    var showSplits by rememberSaveable(packageId) { mutableStateOf(false) }
+    var showPreparation by rememberSaveable(packageId) { mutableStateOf(false) }
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("설치 전 확인", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("compatibility_heading"))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(statusIcon(report.summaryStatus()), null, Modifier.size(20.dp), tint = statusColor(report.summaryStatus()))
+            Text(report.summaryTitle(), style = MaterialTheme.typography.bodyMedium, color = statusColor(report.summaryStatus()))
+        }
+        if (!showChecks) {
+            report.checks.firstOrNull { it.status == CheckStatus.BLOCKED || it.status == CheckStatus.WARNING }?.let {
+                Text(it.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        ExpandableReportHeader("항목별 결과 ${report.checks.size}개", showChecks, "toggle_compatibility") { showChecks = !showChecks }
+        if (showChecks) {
+            report.checks.forEach { check -> CompatibilityCheckRow(check) }
+            if (report.checks.isEmpty()) Text("저장된 분석 정보가 없어요. 원본 파일을 다시 선택하면 분석할 수 있어요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("분석은 확인할 수 있는 항목을 미리 점검해요. 실제 설치와 실행 결과는 기기와 앱에 따라 달라질 수 있어요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    if (splits.totalCount > 1) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("분할 APK 자동 선택", style = MaterialTheme.typography.titleMedium)
+            Text("전체 ${splits.totalCount}개 중 ${splits.selectedCount}개 선택", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("split_selection_summary"))
+            if (splits.savedBytes > 0) Text("설치에서 제외한 파일 ${formatBytes(splits.savedBytes)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ExpandableReportHeader("선택·제외 이유 보기", showSplits, "toggle_split_details") { showSplits = !showSplits }
+            if (showSplits) {
+                // The importer bounds this list to 128 entries; it is composed only on demand.
+                splits.decisions.sortedByDescending { it.selected }.forEach { decision -> SplitDecisionRow(decision) }
+            }
+        }
+    }
+
+    if (report.estimatedInstallBytes > 0 || preparation.sourceBytes > 0) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("용량과 파일 처리", style = MaterialTheme.typography.titleMedium)
+            if (report.estimatedInstallBytes > 0) {
+                MetadataRow("설치에 더 필요한 공간", "약 ${formatBytes(report.estimatedInstallBytes)}")
+                MetadataRow("분석 시 사용 가능", if (report.availableBytes >= 0) formatBytes(report.availableBytes) else "확인할 수 없음")
+                Text("설치용 임시 공간을 포함한 예상치예요. 이미 준비한 파일은 중복으로 계산하지 않아요. 설치 후 앱이 사용하는 용량은 달라질 수 있어요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (preparation.avoidedApkBytes > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Rounded.CheckCircleOutline, null, Modifier.size(18.dp), tint = SuccessGreen)
+                    Text("필요 없는 APK ${formatBytes(preparation.avoidedApkBytes)}는 추출하지 않았어요.", style = MaterialTheme.typography.bodySmall, color = SuccessGreen, modifier = Modifier.testTag("avoided_extraction"))
+                }
+            }
+            if (preparation.sourceBytes > 0) {
+                ExpandableReportHeader("파일 처리 내역", showPreparation, "toggle_preparation") { showPreparation = !showPreparation }
+                if (showPreparation) {
+                    MetadataRow("원본 파일", formatBytes(preparation.sourceBytes))
+                    MetadataRow("원본 임시 복사", formatBytes(preparation.sourceCopiedBytes))
+                    if (preparation.extractedApkBytes > 0) MetadataRow("추출한 앱 파일", formatBytes(preparation.extractedApkBytes))
+                    Text(
+                        if (preparation.directSourceRead) "원본을 직접 읽어 전체 파일의 임시 복사를 줄였어요."
+                        else "파일 접근 방식과 추가 데이터 복구를 고려해 원본의 임시 복사본을 사용했어요.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (advanced) MetadataRow("전송 버퍼", formatBytes(preparation.bufferBytes.toLong()))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableReportHeader(title: String, expanded: Boolean, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).testTag(tag).heightIn(min = 48.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "접기" else "펼치기", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun CompatibilityCheckRow(check: CompatibilityCheck) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp).testTag("compatibility_${check.id}"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(check.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(statusLabel(check.status), style = MaterialTheme.typography.labelSmall, color = statusColor(check.status))
+        }
+        Text(check.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SplitDecisionRow(decision: SplitDecision) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Icon(
+            if (decision.selected) Icons.Rounded.CheckCircleOutline else Icons.Rounded.RemoveCircleOutline,
+            if (decision.selected) "선택" else "제외", Modifier.size(18.dp).padding(top = 1.dp),
+            tint = if (decision.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(decision.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+            Text("${if (decision.selected) "선택" else "제외"} · ${formatBytes(decision.sizeBytes)} · ${decision.reason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun CompatibilityReport.summaryStatus(): CheckStatus = when {
+    hasBlockers -> CheckStatus.BLOCKED
+    warningCount > 0 -> CheckStatus.WARNING
+    checks.isEmpty() || checks.any { it.status == CheckStatus.UNKNOWN } -> CheckStatus.UNKNOWN
+    else -> CheckStatus.PASS
+}
+
+private fun CompatibilityReport.summaryTitle(): String {
+    val passed = checks.count { it.status == CheckStatus.PASS }
+    val unknown = checks.count { it.status == CheckStatus.UNKNOWN }
+    return when {
+        hasBlockers -> "설치할 수 없는 항목이 있어요"
+        warningCount > 0 -> "주의할 항목 ${warningCount}개"
+        checks.isEmpty() -> "분석 정보를 확인할 수 없어요"
+        unknown > 0 -> "확인 ${passed}개 · 확인 불가 ${unknown}개"
+        else -> "확인 항목 통과"
+    }
+}
+
+private fun statusLabel(status: CheckStatus): String = when (status) {
+    CheckStatus.PASS -> "확인됨"
+    CheckStatus.WARNING -> "주의"
+    CheckStatus.UNKNOWN -> "확인 불가"
+    CheckStatus.BLOCKED -> "설치 불가"
+}
+
+private fun statusIcon(status: CheckStatus): ImageVector = when (status) {
+    CheckStatus.PASS -> Icons.Rounded.CheckCircleOutline
+    CheckStatus.WARNING -> Icons.Rounded.ErrorOutline
+    CheckStatus.UNKNOWN -> Icons.AutoMirrored.Rounded.HelpOutline
+    CheckStatus.BLOCKED -> Icons.Rounded.Block
+}
+
+@Composable
+private fun statusColor(status: CheckStatus): Color = when (status) {
+    CheckStatus.PASS -> SuccessGreen
+    CheckStatus.WARNING -> MaterialTheme.colorScheme.primary
+    CheckStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+    CheckStatus.BLOCKED -> MaterialTheme.colorScheme.error
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PackageSheet(pkg: UiPackage, advanced: Boolean, onDismiss: () -> Unit) {
     var showPermissions by rememberSaveable(pkg.id) { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp).testTag("package_details"), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 PackageIcon(pkg)
                 Column(Modifier.weight(1f)) {
@@ -727,7 +922,11 @@ private fun PackageSheet(pkg: UiPackage, advanced: Boolean, onDismiss: () -> Uni
             }
             MetadataRow("버전", pkg.versionName.ifBlank { "확인할 수 없음" })
             MetadataRow("앱 파일", "${formatBytes(pkg.sizeBytes)} · ${pkg.splitCount}개")
-            if (pkg.obbCount > 0) MetadataRow("추가 데이터", "${formatBytes(pkg.obbBytes)} · ${pkg.obbCount}개")
+            if (pkg.obbCount > 0) {
+                MetadataRow("추가 데이터", "${formatBytes(pkg.obbBytes)} · ${pkg.obbCount}개")
+                MetadataRow("전체 설치 파일", formatBytes(pkg.sizeBytes + pkg.obbBytes))
+            }
+            pkg.analysis?.let { PackageAnalysisContent(pkg.id, it, advanced) }
             if (pkg.pendingData) InfoNotice("앱 설치는 완료됐어요. 추가 데이터 설치를 마치면 사용할 수 있어요.")
             if (advanced) {
                 MetadataRow("최소 Android API", pkg.minSdk.toString())

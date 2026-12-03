@@ -74,4 +74,29 @@ class AdbObbTransferScriptTest {
             assertEquals("keep", unrelated.readText())
         } finally { root.deleteRecursively() }
     }
+
+    @Test(timeout = 10_000) fun checkpointOnlyMatchesAnUnchangedRegularFile() {
+        val root = Files.createTempDirectory("oneinstall-obb-checkpoint-").toFile()
+        try {
+            mapped(paths.directory, root).mkdirs()
+            val target = mapped(paths.target, root).apply { writeText("verified") }
+            val expected = MessageDigest.getInstance("SHA-256").digest(target.readBytes())
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            fun checkTarget(): String {
+                val child = process(AdbCommandPolicy.verifiedTargetScript(paths, 8, expected), root)
+                assertTrue(child.waitFor(4, TimeUnit.SECONDS))
+                assertEquals(0, child.exitValue())
+                return child.inputStream.bufferedReader().readText().trim()
+            }
+            assertEquals("ONEINSTALL_OBB_MATCH", checkTarget())
+            target.writeText("tampered") // Same length, so the hash check must catch the change.
+            assertEquals("ONEINSTALL_OBB_MISSING", checkTarget())
+            target.delete()
+            assertEquals("ONEINSTALL_OBB_MISSING", checkTarget())
+            val other = File(target.parentFile, "other.obb").apply { writeText("verified") }
+            Files.createSymbolicLink(target.toPath(), other.toPath())
+            assertEquals("ONEINSTALL_OBB_MISSING", checkTarget())
+            assertEquals("verified", other.readText())
+        } finally { root.deleteRecursively() }
+    }
 }

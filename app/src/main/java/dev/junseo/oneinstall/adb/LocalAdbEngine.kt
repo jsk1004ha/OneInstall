@@ -3,6 +3,7 @@ package dev.junseo.oneinstall.adb
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
+import dev.junseo.oneinstall.packages.ArchivePolicy
 import io.github.muntashirakon.adb.AdbConnection
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import io.github.muntashirakon.adb.PairingConnectionCtx
@@ -128,7 +129,7 @@ class LocalAdbEngine(context: Context) {
             var sent = 0L
             var lastProgressAt = 0L
             onProgress(0L, total)
-            val buffer = ByteArray(64 * 1024)
+            val buffer = ByteArray(ArchivePolicy.bufferSize(total))
             parts.forEachIndexed { index, part ->
                 currentCoroutineContext().ensureActive()
                 val stream = adb.open("exec:cmd package install-write -S ${part.file.length()} $session part$index.apk -")
@@ -195,9 +196,12 @@ class LocalAdbEngine(context: Context) {
     /**
      * Streams OBBs from the retained archive without a second full decompressed copy.
      * Each replacement is atomic; the caller must represent APK-success/OBB-failure as a partial result.
-     * This is file-level retry, not byte-offset resume or an atomic transaction across multiple OBB files.
+     * Completed files are skipped only after rechecking their size and SHA-256 on the device.
+     * An interrupted file restarts from byte zero; replacements are atomic per file.
      */
     suspend fun installObb(packageName: String, parts: List<AdbObb>, expectedVersionCode: Long? = null,
+                           completedFiles: Map<String, String> = emptyMap(),
+                           onFileVerified: suspend (String, String) -> Unit = { _, _ -> },
                            onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<Unit> = serialized {
         AdbCommandPolicy.validatePackage(packageName)
         require(parts.isNotEmpty() && parts.size <= 2) { "main·patch 추가 데이터 파일을 확인해 주세요" }
@@ -219,13 +223,24 @@ class LocalAdbEngine(context: Context) {
         val keepAlive = keepAliveDuring(adb)
         var sent = 0L
         var lastProgressAt = 0L
-        val buffer = ByteArray(64 * 1024)
+        val buffer = ByteArray(ArchivePolicy.bufferSize(total))
         onProgress(0L, total)
         try {
             verifyInstalledPackageLocked(adb, user, packageName, expectedVersionCode)
-            // APK installation may have consumed space since the initial preflight.
-            probeObbAccess(adb, user, packageName, total)
+            val remaining = ArrayList<AdbObb>()
             for (part in parts) {
+                currentCoroutineContext().ensureActive()
+                val checkpoint = completedFiles[part.fileName]?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+                val verified = if (checkpoint != null) {
+                    val paths = AdbCommandPolicy.obbPaths(user, packageName, part.fileName, UUID.randomUUID().toString())
+                    mutableState.update { it.copy(detail = "이미 완료한 추가 데이터를 확인하고 있어요") }
+                    command(adb, AdbCommandPolicy.shell(AdbCommandPolicy.verifiedTargetScript(paths, part.size, checkpoint))).trim() == "ONEINSTALL_OBB_MATCH"
+                } else false
+                if (verified) { sent += part.size; onProgress(sent, total) } else remaining += part
+            }
+            // APK installation may have consumed space since the initial preflight.
+            if (remaining.isNotEmpty()) probeObbAccess(adb, user, packageName, remaining.sumOf { it.size })
+            for (part in remaining) {
                 currentCoroutineContext().ensureActive()
                 val paths = AdbCommandPolicy.obbPaths(user, packageName, part.fileName, UUID.randomUUID().toString())
                 recordPendingObb(paths.temporary, true)
@@ -270,6 +285,7 @@ class LocalAdbEngine(context: Context) {
                         if (published.trim() != "ONEINSTALL_OBB_READY")
                             throw IOException("추가 데이터 확인 또는 배치를 마치지 못했어요. 다시 시도해 주세요.\n${published.take(1200)}")
                         recordPendingObb(paths.temporary, false)
+                        withContext(NonCancellable) { onFileVerified(part.fileName, hash) }
                     }
                 } finally { cleanupPendingObb(adb, paths.temporary) }
             }

@@ -16,6 +16,13 @@ internal object ArchivePolicy {
     const val MAX_ENTRY_COUNT = 2048
     const val COPY_BUFFER = 64 * 1024
 
+    /** One bounded buffer per transfer; never scales with the size of an archive. */
+    fun bufferSize(expectedBytes: Long): Int = when {
+        expectedBytes >= 256L * 1024 * 1024 -> 512 * 1024
+        expectedBytes >= 16L * 1024 * 1024 -> 256 * 1024
+        else -> COPY_BUFFER
+    }
+
     fun validateEntryName(name: String) {
         val normalized = name.replace('\\', '/')
         if (normalized.isBlank() || normalized.length > 1024 || normalized.startsWith('/') ||
@@ -36,9 +43,10 @@ internal object ArchivePolicy {
         output: OutputStream,
         limit: Long,
         checkActive: () -> Unit = {},
+        expectedBytes: Long = limit,
         onBytes: (Long) -> Unit = {},
     ): Long {
-        val buffer = ByteArray(COPY_BUFFER)
+        val buffer = ByteArray(bufferSize(expectedBytes))
         var total = 0L
         while (true) {
             checkActive()

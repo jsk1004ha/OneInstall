@@ -1,6 +1,7 @@
 package dev.junseo.oneinstall.ui
 
 import android.graphics.Bitmap
+import dev.junseo.oneinstall.packages.PackageAnalysis
 
 enum class UiEngine { AUTO, SYSTEM, ADB }
 enum class UiConnectionStatus { DISCONNECTED, DISCOVERING, PAIRING, CONNECTING, CONNECTED, ERROR }
@@ -18,6 +19,7 @@ data class UiPackage(
     val label: String,
     val packageName: String,
     val versionName: String,
+    /** Selected APK bytes; expansion data is counted separately in [obbBytes]. */
     val sizeBytes: Long,
     val splitCount: Int = 1,
     val minSdk: Int = 30,
@@ -29,6 +31,7 @@ data class UiPackage(
     val obbCount: Int = 0,
     val obbBytes: Long = 0,
     val pendingData: Boolean = false,
+    val analysis: PackageAnalysis? = null,
 )
 
 data class UiConnection(
@@ -78,7 +81,7 @@ data class UiState(
     val result: UiResult? = null,
     val history: List<UiHistory> = emptyList(),
     val message: String? = null,
-    val versionName: String = "0.2.0",
+    val versionName: String = "0.2.1",
     val cacheBytes: Long = 0,
     val settings: UiSettings = UiSettings(),
     val diagnostics: String = "",

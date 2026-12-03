@@ -33,6 +33,27 @@ internal class PendingDataStore(context: Context) {
     fun remove(id: String) { prefs.edit().remove(id).apply() }
     fun clear() { prefs.edit().clear().apply() }
 
+    /** Only successful size/hash verification followed by a rename creates a checkpoint. */
+    fun markObbComplete(pkg: PreparedPackage, fileName: String, sha256: String) {
+        require(pkg.obbParts.any { it.fileName == fileName })
+        require(sha256.matches(Regex("[0-9a-f]{64}")))
+        val value = JSONObject(prefs.getString(pkg.id, null) ?: error("추가 데이터 복구 정보가 없어요."))
+        require(value.getString("package") == pkg.packageName && value.getLong("versionCode") == pkg.versionCode)
+        val completed = value.optJSONObject("completedObbs") ?: JSONObject()
+        completed.put(fileName, sha256)
+        value.put("completedObbs", completed)
+        check(prefs.edit().putString(pkg.id, value.toString()).commit()) { "완료한 추가 데이터 정보를 저장하지 못했어요." }
+    }
+
+    fun completedObbs(pkg: PreparedPackage): Map<String, String> = runCatching {
+        val value = JSONObject(prefs.getString(pkg.id, null) ?: return emptyMap())
+        require(value.getString("package") == pkg.packageName && value.getLong("versionCode") == pkg.versionCode)
+        val completed = value.optJSONObject("completedObbs") ?: return emptyMap()
+        pkg.obbParts.mapNotNull { part ->
+            completed.optString(part.fileName).takeIf { it.matches(Regex("[0-9a-f]{64}")) }?.let { part.fileName to it }
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
     fun read(): List<PreparedPackage> = prefs.all.mapNotNull { (id, raw) ->
         runCatching {
             require(id.matches(Regex("[0-9a-f-]{36}")))

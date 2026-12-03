@@ -3,11 +3,13 @@ package dev.junseo.oneinstall.packages
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -101,6 +103,66 @@ class PackageImporterDeviceTest {
                 assertTrue(source.isFile)
             } finally { importer.cleanup(pkg) }
             assertFalse(source.exists())
+        } finally { outer.delete() }
+    }
+
+    @Test fun storedBundleSelectsBeforeExtractingAndReadsSourceDirectly() = runBlocking {
+        assertSelectiveExtraction(stored = true)
+    }
+
+    @Test fun deflatedBundleSelectsBeforeExtractingAndReadsSourceDirectly() = runBlocking {
+        assertSelectiveExtraction(stored = false)
+    }
+
+    @Test fun nonSeekableProviderFallsBackToOwnedCopy() = runBlocking {
+        val importer = PackageImporter(context)
+        val pkg = importer.prepare(Uri.parse("content://dev.junseo.oneinstall.test.pipe-import/base.apk"))
+        try {
+            assertEquals("dev.junseo.oneinstall.fixture", pkg.packageName)
+            val preparation = requireNotNull(pkg.analysis).preparation
+            assertFalse(preparation.directSourceRead)
+            assertEquals(pkg.totalBytes, preparation.sourceCopiedBytes)
+            assertTrue(pkg.parts.single().file.isFile)
+            assertTrue(pkg.signatureVerified)
+        } finally { importer.cleanup(pkg) }
+    }
+
+    private suspend fun assertSelectiveExtraction(stored: Boolean) {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val names = listOf("base.apk", "config.arm64_v8a.apk", "config.armeabi_v7a.apk", "config.x86_64.apk", "config.x86.apk")
+        val outer = File(context.cacheDir, "test-selective-${if (stored) "stored" else "deflated"}.apks")
+        var originalBytes = 0L
+        ZipOutputStream(outer.outputStream()).use { zip ->
+            names.forEach { name ->
+                val bytes = assets.open("split-fixture/$name").use { it.readBytes() }
+                originalBytes += bytes.size
+                zip.putNextEntry(ZipEntry(name).apply { if (stored) {
+                    method = ZipEntry.STORED; size = bytes.size.toLong(); compressedSize = size
+                    crc = CRC32().apply { update(bytes) }.value
+                } })
+                zip.write(bytes); zip.closeEntry()
+            }
+        }
+        val importer = PackageImporter(context)
+        try {
+            val pkg = importer.prepare(Uri.fromFile(outer))
+            try {
+                val analysis = requireNotNull(pkg.analysis)
+                assertEquals("dev.junseo.oneinstall.fixture", pkg.packageName)
+                assertEquals(5, analysis.splits.totalCount)
+                assertEquals(2, analysis.splits.selectedCount)
+                assertEquals(2, pkg.parts.size)
+                assertEquals(originalBytes - pkg.totalBytes, analysis.splits.savedBytes)
+                assertEquals(analysis.splits.savedBytes, analysis.preparation.avoidedApkBytes)
+                assertEquals(pkg.totalBytes, analysis.preparation.extractedApkBytes)
+                assertEquals(0L, analysis.preparation.sourceCopiedBytes)
+                assertTrue(analysis.preparation.directSourceRead)
+                assertEquals(2, pkg.parts.first().file.parentFile!!.listFiles()!!.count { it.isFile })
+                assertTrue(pkg.signatureVerified)
+                assertTrue(analysis.splits.decisions.all { it.reason.isNotBlank() })
+                assertTrue(analysis.compatibility.checks.isNotEmpty())
+            } finally { importer.cleanup(pkg) }
+            assertTrue(outer.exists())
         } finally { outer.delete() }
     }
 
