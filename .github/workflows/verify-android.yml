@@ -51,6 +51,14 @@ jobs:
           mkdir -p device-apks
           cp app/build/outputs/apk/debug/app-debug.apk device-apks/
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk device-apks/
+          # Exercise R8 output on Android without placing the private release key in CI.
+          # The ephemeral runner's debug certificate is used only for this smoke APK.
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android \
+            --out device-apks/app-release-smoke.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify device-apks/app-release-smoke.apk
           git rev-parse HEAD > device-apks/SOURCE_COMMIT.txt
           (cd device-apks && sha256sum *.apk > SHA256SUMS.txt)
       - name: Upload immutable device test inputs
@@ -129,6 +137,9 @@ jobs:
             timeout 15 adb exec-out screencap -p > "$report/final-screen.png" 2>/dev/null
             timeout 15 adb shell dumpsys activity activities > "$report/final-activities.txt" 2>&1
             timeout 15 adb shell getprop > "$report/device-properties.txt" 2>&1
+            for image in v021-analysis-queue.png v021-compatibility-report.png; do
+              timeout 15 adb pull "/sdcard/Android/data/dev.junseo.oneinstall/files/$image" "$report/$image" >/dev/null 2>&1 || true
+            done
             printf '%s\n' "$result" > "$report/exit-code.txt"
             exit "$result"
           }
@@ -152,7 +163,11 @@ jobs:
           done
           timeout 20 adb logcat -d -v threadtime > "$report/test-logcat.txt"
           timeout 15 adb exec-out screencap -p > "$report/tests-screen.png"
-          # Launch the real application after the test ActivityScenario has been torn down.
+          # Replace debug with R8 output, signed with this runner's matching test key.
+          # This checks optimized code startup; it is not the publicly distributed APK.
+          timeout 120 adb install -r device-apks/app-release-smoke.apk | tee "$report/install-optimized-release.txt"
+          grep -qx 'Success' "$report/install-optimized-release.txt"
+          # Launch the real optimized application after the test ActivityScenario has been torn down.
           adb shell am force-stop dev.junseo.oneinstall
           adb logcat -c
           timeout 60 adb shell am start -W -n dev.junseo.oneinstall/.MainActivity | tee "$report/main-activity-start.txt"
@@ -173,7 +188,7 @@ jobs:
           assert re.search(r'(?:mResumedActivity|topResumedActivity).*dev\.junseo\.oneinstall/(?:dev\.junseo\.oneinstall)?\.MainActivity', state), 'MainActivity is not resumed'
           assert not re.search(r'(?:Process:|ANR in|Cmdline:)\s*dev\.junseo\.oneinstall(?:[,\s]|$)', log), 'Application crash or ANR reported'
           assert (report / 'main-activity.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n'), 'Missing launch screenshot'
-          (report / 'launch-result.txt').write_text('MainActivity launched and remained resumed after the tests.\n')
+          (report / 'launch-result.txt').write_text('R8 release MainActivity launched and remained resumed after the tests (ephemeral CI signing certificate).\n')
           PY
           SH
       - name: Run on an accelerated Android 11 emulator
