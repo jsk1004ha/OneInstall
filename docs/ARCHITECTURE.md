@@ -1,5 +1,7 @@
 # OneInstall 0.2.0 구현 구조
 
+이 문서는 v0.2.0의 구조 기록입니다. 현재 v0.2.1에서 변경된 파일 준비·호환성 분석·OBB 재시도 구조는 [v0.2.1-architecture.md](v0.2.1-architecture.md)를 기준으로 확인합니다.
+
 이 문서는 `0.2.0`에 구현된 동작과 그 범위를 설명합니다. 최소 Android 버전은 11(API 30), 대상 SDK는 36이며, `versionCode`는 2입니다. 실제 빌드·테스트 실행 결과는 [VALIDATION.md](VALIDATION.md)를 기준으로 확인합니다.
 
 ## 화면, 설정과 작업 수명

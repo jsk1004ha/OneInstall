@@ -1,0 +1,42 @@
+{
+  "run_id": 47054341686,
+  "url": "https://github.com/jsk1004ha/OneInstall/actions/runs/47054341686",
+  "conclusion": "success",
+  "branch_head": "fe880201a9dd5943c98bb2781c48aeb71a57fdbe",
+  "checked_out_pr_merge_commit": "ae96d9b9d6fc63cf9dd604371aa4a3c7ca896bf3",
+  "product_source_commit": "08006428ecbed411d7770cdcb9e64e4121528483",
+  "android": {
+    "api": 30,
+    "version": "11",
+    "abi": "x86_64",
+    "acceleration": "KVM"
+  },
+  "instrumentation": {
+    "passed": 19,
+    "failed": 0,
+    "skipped": 0,
+    "classes": {
+      "dev.junseo.oneinstall.ui.ConsumerFlowDeviceTest": 7,
+      "dev.junseo.oneinstall.packages.PackageImporterDeviceTest": 8,
+      "dev.junseo.oneinstall.PendingDataStoreDeviceTest": 1,
+      "dev.junseo.oneinstall.adb.AdbKeyVaultDeviceTest": 1,
+      "io.github.muntashirakon.adb.PairingCryptoDeviceTest": 2
+    }
+  },
+  "optimized_release_smoke": {
+    "install": "success",
+    "main_activity": "dev.junseo.oneinstall/.MainActivity",
+    "launch_status": "ok",
+    "process_running": true,
+    "resumed_after_seconds": 3,
+    "screenshot": "main-activity.png",
+    "signing": "ephemeral CI certificate, not the public release certificate"
+  },
+  "ci_apk_sha256": {
+    "app-debug-androidTest.apk": "ac20e33cb7448f1af62781643dc2e18e32e44d514e9b7c27c1634a31fb4d1dd6",
+    "app-debug.apk": "972cc9559ac4d7263521218fc7cf4ca8f081065baa35feee32c9657aa0a0eeb7",
+    "app-release-smoke.apk": "49adb8750aa37470f4e6d1773e51f78262dc1ef02ede478b4c615aa18d6e6b36"
+  },
+  "analysis_fixture_screenshots_collected": false,
+  "analysis_fixture_screenshot_note": "adb pull received Permission denied for the app-specific external directory; UI assertions passed."
+}

@@ -41,12 +41,15 @@ internal object BinaryManifest {
         var versionName: String? = null
         var min = 1
         var target = 1
+        var minCodename: String? = null
+        var targetCodename: String? = null
         var feature = false
         val usesSplits = linkedSetOf<String>()
         val permissions = linkedSetOf<String>()
         val servicePermissions = linkedSetOf<String>()
         val requiredSplitTypes = linkedSetOf<String>()
         val splitTypes = linkedSetOf<String>()
+        val requiredFeatures = arrayListOf<ManifestFeature>()
         var p = u16(2)
         while (p < declared) {
             need(p, 8)
@@ -109,6 +112,7 @@ internal object BinaryManifest {
                     val first = p.toLong() + 16 + attrStart
                     if (attrStart < 20 || attrSize < 20 || first + attrSize.toLong() * attrCount > p.toLong() + size) throw IOException("앱 속성 범위가 올바르지 않아요.")
                     val attrs = HashMap<String, Any>()
+                    val androidAttrs = HashMap<String, Any>()
                     repeat(attrCount) { n ->
                         val at = first.toInt() + attrSize * n
                         val namespace = str(i32(at))
@@ -123,10 +127,19 @@ internal object BinaryManifest {
                             0x12 -> (data != 0)
                             else -> null
                         }
-                        if (value != null) attrs[name] = value
+                        if (value != null) {
+                            attrs[name] = value
+                            if (namespace == "http://schemas.android.com/apk/res/android") androidAttrs[name] = value
+                        }
                     }
                     fun s(name: String) = attrs[name] as? String
-                    fun num(name: String) = (attrs[name] as? Int) ?: s(name)?.toIntOrNull()
+                    fun number(value: Any?): Int? = when (value) {
+                        is Int -> value
+                        is String -> value.toIntOrNull() ?: value.removePrefix("0x").takeIf { value.startsWith("0x") }
+                            ?.toLongOrNull(16)?.takeIf { it <= 0xffffffffL }?.toInt()
+                        else -> null
+                    }
+                    fun num(name: String) = number(attrs[name])
                     when (tag) {
                         "manifest" -> {
                             pkg = s("package")
@@ -144,7 +157,29 @@ internal object BinaryManifest {
                             requiredSplitTypes += types("requiredSplitTypes")
                             splitTypes += types("splitTypes")
                         }
-                        "uses-sdk" -> { min = num("minSdkVersion") ?: 1; target = num("targetSdkVersion") ?: min }
+                        "uses-sdk" -> {
+                            min = num("minSdkVersion") ?: 1
+                            target = num("targetSdkVersion") ?: min
+                            minCodename = s("minSdkVersion")?.takeIf { number(it) == null }
+                            targetCodename = if ("targetSdkVersion" !in attrs) minCodename
+                                else s("targetSdkVersion")?.takeIf { number(it) == null }
+                        }
+                        "uses-feature" -> {
+                            if (requiredFeatures.size >= 256) throw IOException("앱에 기기 기능 선언이 너무 많아요.")
+                            // Feature attributes belong to the Android namespace. Unqualified look-alikes
+                            // must not turn a required feature into an optional one in this report.
+                            val name = (androidAttrs["name"] as? String)?.takeIf { it.isNotBlank() }
+                            val required = when (val value = androidAttrs["required"]) {
+                                is Boolean -> value
+                                is Int -> value != 0
+                                is String -> !value.equals("false", ignoreCase = true) && value != "0"
+                                else -> true
+                            }
+                            val version = number(androidAttrs["version"]) ?: 0
+                            val glEs = if (name == null) number(androidAttrs["glEsVersion"]) ?: 0 else 0
+                            if (version < 0) throw IOException("앱의 기기 기능 버전이 올바르지 않아요.")
+                            if (name != null || glEs != 0) requiredFeatures += ManifestFeature(name, version, required, glEs)
+                        }
                         "uses-split" -> s("name")?.let(usesSplits::add)
                         "uses-permission", "uses-permission-sdk-23" -> s("name")?.let(permissions::add)
                         "service" -> s("permission")?.let(servicePermissions::add)
@@ -157,6 +192,6 @@ internal object BinaryManifest {
             ?: throw IOException("앱 패키지 이름을 읽을 수 없어요.")
         return ManifestIdentity(packageName, split, (major shl 32) or version, versionName, min, target,
             config, feature, usesSplits.toList(), permissions.toList(), servicePermissions.toList(),
-            requiredSplitTypes, splitTypes)
+            requiredSplitTypes, splitTypes, requiredFeatures, minCodename, targetCodename)
     }
 }

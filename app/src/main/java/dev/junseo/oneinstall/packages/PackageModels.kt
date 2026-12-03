@@ -40,6 +40,7 @@ data class PreparedPackage(
     val installedVersion: String? = null,
     val signatureVerified: Boolean = true,
     val obbParts: List<ObbPart> = emptyList(),
+    val analysis: PackageAnalysis? = null,
 ) {
     val obbBytes: Long get() = obbParts.sumOf { it.size }
     val totalInstallBytes: Long get() = totalBytes + obbBytes
@@ -63,4 +64,15 @@ internal data class ManifestIdentity(
     val servicePermissions: List<String>,
     val requiredSplitTypes: Set<String> = emptySet(),
     val splitTypes: Set<String> = emptySet(),
+    val requiredFeatures: List<ManifestFeature> = emptyList(),
+    val minSdkCodename: String? = null,
+    val targetSdkCodename: String? = null,
+)
+
+/** Manifest-declared features, including optional declarations and unnamed GLES requirements. */
+internal data class ManifestFeature(
+    val name: String?,
+    val version: Int = 0,
+    val required: Boolean = true,
+    val glEsVersion: Int = 0,
 )

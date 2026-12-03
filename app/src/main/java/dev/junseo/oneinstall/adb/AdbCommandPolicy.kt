@@ -98,6 +98,17 @@ internal object AdbCommandPolicy {
             "printf 'ONEINSTALL_OBB_READY\\n'"
     }
 
+    /** A journal entry is only a hint. Re-check the destination before skipping a transfer. */
+    fun verifiedTargetScript(paths: ObbPaths, size: Long, sha256: String): String {
+        require(size in 1..MAX_OBB_BYTES && hashPattern.matches(sha256) && isOwnedTemporaryPath(paths.temporary))
+        return "if ${guards(paths)} && [ ! -L ${quote(paths.target)} ] && [ -f ${quote(paths.target)} ]; then\n" +
+            "actual_size=\$(toybox stat -c '%s' ${quote(paths.target)}) || exit 1\n" +
+            "if [ \"\$actual_size\" = '$size' ]; then\n" +
+            "actual_hash=\$(toybox sha256sum ${quote(paths.target)}) || exit 1\n" +
+            "if [ \"\${actual_hash%% *}\" = '$sha256' ]; then printf 'ONEINSTALL_OBB_MATCH\\n'; exit 0; fi\n" +
+            "fi\nfi\nprintf 'ONEINSTALL_OBB_MISSING\\n'"
+    }
+
     fun cleanupScript(path: String): String {
         require(isOwnedTemporaryPath(path))
         return "rm -f " + quote(path)

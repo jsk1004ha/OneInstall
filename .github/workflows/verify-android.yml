@@ -1,0 +1,237 @@
+name: Verify Android
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      device-apk-artifact: ${{ steps.device-apks.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$MANAGER"
+          if [ ! -f "$SDK/platforms/android-36/android.jar" ] || [ ! -f "$SDK/build-tools/36.0.0/lib/apksigner.jar" ]; then
+            "$MANAGER" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0"
+          fi
+          chmod +x gradlew
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Configure Maven Central mirror for CI
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('settings.gradle.kts')
+          text = p.read_text()
+          assert text.count('mavenCentral()') == 2
+          p.write_text(text.replace('mavenCentral()', 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral()'))
+          PY
+      - name: Tests and lint
+        run: ./gradlew --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+      - name: Verify release build
+        run: ./gradlew --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease
+      - name: Collect device test inputs
+        run: |
+          mkdir -p device-apks
+          cp app/build/outputs/apk/debug/app-debug.apk device-apks/
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk device-apks/
+          cp app/build/outputs/apk/release/app-release-unsigned.apk device-apks/app-release-smoke.apk
+          # Explicitly sign the three CI-only copies with a fresh matching certificate.
+          # AGP's default debug-key location depends on runner configuration; do not guess it.
+          # The private production release key is never required or placed in CI.
+          oneinstall_ci_key="$RUNNER_TEMP/oneinstall-validation-signing.p12"
+          keytool -genkeypair -noprompt -keystore "$oneinstall_ci_key" \
+            -storetype PKCS12 -storepass android -keypass android -alias oneinstall-ci \
+            -keyalg RSA -keysize 2048 -validity 7 -dname 'CN=OneInstall CI Validation'
+          for apk in app-debug.apk app-debug-androidTest.apk app-release-smoke.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+              --ks "$oneinstall_ci_key" --ks-key-alias oneinstall-ci \
+              --ks-pass pass:android --key-pass pass:android "device-apks/$apk"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "device-apks/$apk"
+          done
+          rm "$oneinstall_ci_key"
+          git rev-parse HEAD > device-apks/SOURCE_COMMIT.txt
+          (cd device-apks && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Upload immutable device test inputs
+        id: device-apks
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneInstall-device-inputs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: device-apks/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Upload validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneInstall-validation
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.*
+          retention-days: 30
+
+  instrumentation:
+    name: Android 11 device tests and launch
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download the verified APKs from this run
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.verify.outputs.device-apk-artifact }}
+          merge-multiple: true
+          path: device-apks
+      - name: Verify APK checksums and source revision
+        run: |
+          (cd device-apks && sha256sum -c SHA256SUMS.txt)
+          test "$(cat device-apks/SOURCE_COMMIT.txt)" = "$GITHUB_SHA"
+      - name: Enable KVM on the ephemeral runner
+        run: |
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Prepare bounded device checks and failure capture
+        run: |
+          mkdir -p validation-device
+          cp device-apks/SOURCE_COMMIT.txt device-apks/SHA256SUMS.txt validation-device/
+          cat > ci-boot-capture.sh <<'SH'
+          #!/usr/bin/env bash
+          set -u
+          # Start before boot so a platform crash is distinguishable from an app failure.
+          report="$GITHUB_WORKSPACE/validation-device"
+          if timeout 660 adb -s emulator-5554 wait-for-device; then
+            timeout 1400 adb -s emulator-5554 logcat -v threadtime '*:I' > "$report/boot-and-run-logcat.txt" 2>&1 &
+            for attempt in $(seq 1 60); do
+              if timeout 10 adb -s emulator-5554 exec-out screencap -p > "$report/latest-screen.tmp" 2>/dev/null; then
+                if [ -s "$report/latest-screen.tmp" ]; then mv "$report/latest-screen.tmp" "$report/latest-screen.png"; fi
+              fi
+              sleep 10
+            done
+          fi
+          SH
+          cat > ci-device-tests.sh <<'SH'
+          #!/usr/bin/env bash
+          set -Eeuo pipefail
+          report="$GITHUB_WORKSPACE/validation-device"
+          capture() {
+            result=$?
+            trap - EXIT
+            set +e
+            timeout 20 adb logcat -d -v threadtime > "$report/final-logcat.txt" 2>&1
+            timeout 15 adb exec-out screencap -p > "$report/final-screen.png" 2>/dev/null
+            timeout 15 adb shell dumpsys activity activities > "$report/final-activities.txt" 2>&1
+            timeout 15 adb shell getprop > "$report/device-properties.txt" 2>&1
+            for image in v021-analysis-queue.png v021-compatibility-report.png; do
+              timeout 15 adb pull "/sdcard/Android/data/dev.junseo.oneinstall/files/$image" "$report/$image" >/dev/null 2>&1 || true
+            done
+            printf '%s\n' "$result" > "$report/exit-code.txt"
+            exit "$result"
+          }
+          trap capture EXIT
+          timeout 120 adb install -r device-apks/app-debug.apk | tee "$report/install-app.txt"
+          timeout 120 adb install -r -t device-apks/app-debug-androidTest.apk | tee "$report/install-tests.txt"
+          classes='dev.junseo.oneinstall.ui.ConsumerFlowDeviceTest,dev.junseo.oneinstall.packages.PackageImporterDeviceTest,dev.junseo.oneinstall.PendingDataStoreDeviceTest,dev.junseo.oneinstall.adb.AdbKeyVaultDeviceTest,io.github.muntashirakon.adb.PairingCryptoDeviceTest'
+          # The real wireless-pairing integration test needs user hardware and is intentionally excluded.
+          timeout 600 adb shell am instrument -w -r -e class "$classes" dev.junseo.oneinstall.test/androidx.test.runner.AndroidJUnitRunner | tee "$report/instrumentation.txt"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          output = Path('validation-device/instrumentation.txt').read_text().replace('\r', '')
+          assert re.search(r'^OK \(19 tests\)\s*$', output, re.M), 'Expected exactly OK (19 tests)'
+          assert len(re.findall(r'^INSTRUMENTATION_STATUS_CODE: 0\s*$', output, re.M)) == 19, 'Not all 19 tests completed successfully'
+          assert not re.search(r'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed|INSTRUMENTATION_ABORTED', output), 'Instrumentation failure reported'
+          Path('validation-device/test-result.txt').write_text('OK (19 tests)\n')
+          PY
+          for image in v021-analysis-queue.png v021-compatibility-report.png; do
+            timeout 20 adb pull "/sdcard/Android/data/dev.junseo.oneinstall/files/$image" "$report/$image" || true
+          done
+          timeout 20 adb logcat -d -v threadtime > "$report/test-logcat.txt"
+          timeout 15 adb exec-out screencap -p > "$report/tests-screen.png"
+          # Replace debug with R8 output, signed with the same ephemeral CI key.
+          # This checks optimized code startup; it is not the publicly distributed APK.
+          timeout 120 adb install -r device-apks/app-release-smoke.apk | tee "$report/install-optimized-release.txt"
+          grep -qx 'Success' "$report/install-optimized-release.txt"
+          # Launch the real optimized application after the test ActivityScenario has been torn down.
+          adb shell am force-stop dev.junseo.oneinstall
+          adb logcat -c
+          timeout 60 adb shell am start -W -n dev.junseo.oneinstall/.MainActivity | tee "$report/main-activity-start.txt"
+          sleep 3
+          timeout 15 adb shell pidof dev.junseo.oneinstall > "$report/main-activity-pid.txt"
+          timeout 15 adb shell dumpsys activity activities > "$report/main-activity-state.txt"
+          timeout 15 adb exec-out screencap -p > "$report/main-activity.png"
+          timeout 20 adb logcat -d -v threadtime > "$report/main-activity-logcat.txt"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          report = Path('validation-device')
+          started = (report / 'main-activity-start.txt').read_text()
+          state = (report / 'main-activity-state.txt').read_text()
+          log = (report / 'main-activity-logcat.txt').read_text()
+          assert re.search(r'^Status: ok\s*$', started, re.M), 'MainActivity launch did not report success'
+          assert (report / 'main-activity-pid.txt').read_text().strip(), 'Application process exited'
+          assert re.search(r'(?:mResumedActivity|topResumedActivity).*dev\.junseo\.oneinstall/(?:dev\.junseo\.oneinstall)?\.MainActivity', state), 'MainActivity is not resumed'
+          assert not re.search(r'(?:Process:|ANR in|Cmdline:)\s*dev\.junseo\.oneinstall(?:[,\s]|$)', log), 'Application crash or ANR reported'
+          assert (report / 'main-activity.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n'), 'Missing launch screenshot'
+          (report / 'launch-result.txt').write_text('R8 release MainActivity launched and remained resumed after the tests (ephemeral CI signing certificate).\n')
+          PY
+          SH
+      - name: Run on an accelerated Android 11 emulator
+        # Verified upstream v2 ref on 2026-12-03; pin the executable action to an immutable revision.
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 4G
+          avd-name: oneinstall-api30
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: false
+          disable-animations: true
+          disable-spellchecker: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -camera-back none -camera-front none -accel on
+          pre-emulator-launch-script: nohup bash ci-boot-capture.sh > validation-device/boot-capture-status.txt 2>&1 &
+          script: bash ci-device-tests.sh
+      - name: Summarize device validation
+        if: always()
+        run: |
+          {
+            echo '## Android 11 device validation'
+            if [ -f validation-device/test-result.txt ]; then cat validation-device/test-result.txt; else echo 'The 19-test success marker was not observed.'; fi
+            if [ -f validation-device/launch-result.txt ]; then cat validation-device/launch-result.txt; else echo 'MainActivity launch was not verified.'; fi
+            echo 'Logs and available screenshots are attached to this run.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload device logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneInstall-device-validation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: validation-device/
+          if-no-files-found: warn
+          retention-days: 30
