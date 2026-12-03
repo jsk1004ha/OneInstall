@@ -51,14 +51,21 @@ jobs:
           mkdir -p device-apks
           cp app/build/outputs/apk/debug/app-debug.apk device-apks/
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk device-apks/
-          # Exercise R8 output on Android without placing the private release key in CI.
-          # The ephemeral runner's debug certificate is used only for this smoke APK.
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
-            --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey \
-            --ks-pass pass:android --key-pass pass:android \
-            --out device-apks/app-release-smoke.apk \
-            app/build/outputs/apk/release/app-release-unsigned.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify device-apks/app-release-smoke.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk device-apks/app-release-smoke.apk
+          # Explicitly sign the three CI-only copies with a fresh matching certificate.
+          # AGP's default debug-key location depends on runner configuration; do not guess it.
+          # The private production release key is never required or placed in CI.
+          oneinstall_ci_key="$RUNNER_TEMP/oneinstall-validation-signing.p12"
+          keytool -genkeypair -noprompt -keystore "$oneinstall_ci_key" \
+            -storetype PKCS12 -storepass android -keypass android -alias oneinstall-ci \
+            -keyalg RSA -keysize 2048 -validity 7 -dname 'CN=OneInstall CI Validation'
+          for apk in app-debug.apk app-debug-androidTest.apk app-release-smoke.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+              --ks "$oneinstall_ci_key" --ks-key-alias oneinstall-ci \
+              --ks-pass pass:android --key-pass pass:android "device-apks/$apk"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "device-apks/$apk"
+          done
+          rm "$oneinstall_ci_key"
           git rev-parse HEAD > device-apks/SOURCE_COMMIT.txt
           (cd device-apks && sha256sum *.apk > SHA256SUMS.txt)
       - name: Upload immutable device test inputs
@@ -163,7 +170,7 @@ jobs:
           done
           timeout 20 adb logcat -d -v threadtime > "$report/test-logcat.txt"
           timeout 15 adb exec-out screencap -p > "$report/tests-screen.png"
-          # Replace debug with R8 output, signed with this runner's matching test key.
+          # Replace debug with R8 output, signed with the same ephemeral CI key.
           # This checks optimized code startup; it is not the publicly distributed APK.
           timeout 120 adb install -r device-apks/app-release-smoke.apk | tee "$report/install-optimized-release.txt"
           grep -qx 'Success' "$report/install-optimized-release.txt"
