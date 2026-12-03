@@ -15,10 +15,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Prepare Android SDK
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$MANAGER"
+          if [ ! -f "$SDK/platforms/android-36/android.jar" ] || [ ! -f "$SDK/build-tools/36.0.0/lib/apksigner.jar" ]; then
+            "$MANAGER" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0"
+          fi
           chmod +x gradlew
       - name: Build release and debug APKs
         run: ./gradlew --no-daemon :app:assembleRelease :app:assembleDebug
