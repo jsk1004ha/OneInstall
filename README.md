@@ -8,6 +8,12 @@
 - 화면: **설치 · 연결 · 기록**, 시스템 밝은/어두운 테마, 휴대전화와 태블릿 배치
 - 사용 시 Shizuku, 별도의 ADB 터미널, PC, 루트 권한이 필요하지 않습니다.
 
+## 다운로드
+
+**[OneInstall-0.2.1.apk 다운로드](https://github.com/jsk1004ha/OneInstall/raw/refs/heads/release/v0.2.1/releases/OneInstall-0.2.1.apk)** — 약 10.7 MB, 서명된 일반 배포용 APK입니다. 기존 OneInstall 릴리스와 같은 인증서를 사용합니다. 설치할 때는 이 파일 하나를 받으면 됩니다.
+
+배포 파일의 SHA-256은 `53ec9d36e72663e2eca224426cb8bfacdede06cdf1aeb534eeb75851f21b1cba`입니다. APK는 별도 `release/v0.2.1` 보관 브랜치에 있습니다. Actions의 기기 검증용 APK에는 임시 테스트 인증서를 사용하므로, 일반 설치에는 위의 배포 파일을 사용하세요.
+
 변경 내용은 [v0.2.1 릴리스 노트](docs/v0.2.1-release-notes.md), 실제 빌드·테스트 결과는 [v0.2.1 검증 기록](docs/v0.2.1-validation.md)을 참고하세요. 이전 버전의 기록은 [v0.2.0 검증 기록](docs/VALIDATION.md)에 보존합니다.
 
 ## 일상적인 설치

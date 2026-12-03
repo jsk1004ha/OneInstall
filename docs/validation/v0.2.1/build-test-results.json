@@ -1,0 +1,131 @@
+{
+  "product_source_commit": "08006428ecbed411d7770cdcb9e64e4121528483",
+  "unit": {
+    "totals": {
+      "tests": 69,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    "suites": [
+      {
+        "name": "dev.junseo.oneinstall.ConsumerPolicyTest",
+        "tests": 6,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "name": "dev.junseo.oneinstall.adb.AdbCommandPolicyTest",
+        "tests": 8,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "name": "dev.junseo.oneinstall.adb.AdbObbTransferScriptTest",
+        "tests": 4,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "name": "dev.junseo.oneinstall.packages.ArchiveMetadataTest",
+        "tests": 6,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "name": "dev.junseo.oneinstall.packages.BinaryManifestFeaturesTest",
+        "tests": 5,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "name": "dev.junseo.oneinstall.packages.CompatibilityPolicyTest",
+        "tests": 11,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "name": "dev.junseo.oneinstall.packages.PackagePoliciesTest",
+        "tests": 12,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "name": "dev.junseo.oneinstall.packages.SplitSelectionReportTest",
+        "tests": 6,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "name": "dev.junseo.oneinstall.packages.XapkPolicyTest",
+        "tests": 9,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "name": "io.github.muntashirakon.adb.AdbTransportTest",
+        "tests": 2,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      }
+    ]
+  },
+  "lint": {
+    "error": 0,
+    "warning": 47,
+    "information": 0
+  },
+  "builds": {
+    "debug": "passed",
+    "debug_android_test": "passed",
+    "signed_release": "passed"
+  },
+  "initial_ci": {
+    "run_id": 47048147036,
+    "conclusion": "success",
+    "url": "https://github.com/jsk1004ha/OneInstall/actions/runs/47048147036"
+  },
+  "initial_device_attempt": {
+    "run_id": 47050693439,
+    "conclusion": "failure",
+    "completed_tests": 9,
+    "cause": "Standalone instrumentation fixture provider depended on Kotlin runtime present only in target APK. Log: NoClassDefFoundError at PipeImportProvider.query.",
+    "fix_commit": "09715220ee606b55149505586e7d736b9ebac2ca",
+    "production_code_changed": false,
+    "url": "https://github.com/jsk1004ha/OneInstall/actions/runs/47050693439"
+  },
+  "ci_signing_setup_attempt": {
+    "run_id": 47053004781,
+    "conclusion": "failure",
+    "unit_lint_and_builds": "passed",
+    "device_tests_run": 0,
+    "cause": "CI smoke signing assumed an AGP debug keystore path that did not exist.",
+    "fix_commit": "fe880201a9dd5943c98bb2781c48aeb71a57fdbe",
+    "explicit_signing_locally_verified": true,
+    "production_code_changed": false,
+    "url": "https://github.com/jsk1004ha/OneInstall/actions/runs/47053004781"
+  },
+  "final_ci": {
+    "run_id": 47054341686,
+    "url": "https://github.com/jsk1004ha/OneInstall/actions/runs/47054341686",
+    "conclusion": "success",
+    "branch_head": "fe880201a9dd5943c98bb2781c48aeb71a57fdbe",
+    "checked_out_pr_merge_commit": "ae96d9b9d6fc63cf9dd604371aa4a3c7ca896bf3"
+  },
+  "android_device_tests": {
+    "passed": 19,
+    "failed": 0,
+    "skipped": 0,
+    "r8_launch": "passed"
+  }
+}

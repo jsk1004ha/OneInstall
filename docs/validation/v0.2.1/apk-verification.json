@@ -1,0 +1,80 @@
+{
+  "file_name": "OneInstall-0.2.1.apk",
+  "size_bytes": 10661869,
+  "sha256": "53ec9d36e72663e2eca224426cb8bfacdede06cdf1aeb534eeb75851f21b1cba",
+  "certificate_sha256": "1955da5c647beb2acd686e1c9c57619e8f8429cfb435627b547ac7153620467f",
+  "version_name": "0.2.1",
+  "version_code": 3,
+  "min_sdk": 30,
+  "target_sdk": 36,
+  "debuggable": false,
+  "zipalign_16k": true,
+  "native_libraries": [
+    {
+      "name": "lib/arm64-v8a/libandroidx.graphics.path.so",
+      "load_alignments": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
+      "name": "lib/arm64-v8a/libconscrypt_jni.so",
+      "load_alignments": [
+        16384,
+        16384
+      ]
+    },
+    {
+      "name": "lib/arm64-v8a/libspake2.so",
+      "load_alignments": [
+        16384,
+        16384
+      ]
+    },
+    {
+      "name": "lib/armeabi-v7a/libandroidx.graphics.path.so",
+      "load_alignments": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
+      "name": "lib/armeabi-v7a/libconscrypt_jni.so",
+      "load_alignments": [
+        16384,
+        16384
+      ]
+    },
+    {
+      "name": "lib/armeabi-v7a/libspake2.so",
+      "load_alignments": [
+        16384,
+        16384
+      ]
+    },
+    {
+      "name": "lib/x86_64/libandroidx.graphics.path.so",
+      "load_alignments": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
+      "name": "lib/x86_64/libconscrypt_jni.so",
+      "load_alignments": [
+        16384,
+        16384
+      ]
+    },
+    {
+      "name": "lib/x86_64/libspake2.so",
+      "load_alignments": [
+        16384,
+        16384
+      ]
+    }
+  ]
+}
