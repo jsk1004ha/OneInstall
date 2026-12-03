@@ -108,5 +108,12 @@
   },
   "lint": {
     "Warning": 47
+  },
+  "android_instrumentation": {
+    "tests": 12,
+    "failures": 0,
+    "skipped": 0,
+    "platform": "Android 11 x86_64 emulator",
+    "full_application_launch_smoke": "inconclusive"
   }
 }

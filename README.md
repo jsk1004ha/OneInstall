@@ -186,7 +186,7 @@ APK는 `app/build/outputs/apk/release/`에 생성됩니다. 기존 배포본을 
 
 ## 검증과 구조
 
-**v0.2.0 release·debug·계측 APK 빌드와 단위 테스트 40개를 통과했습니다.** Lint 오류는 0개이며 APK 서명·정렬 검사도 통과했습니다. Android 실행 시험의 상태와 미확인 범위는 [docs/VALIDATION.md](docs/VALIDATION.md)를 확인하세요.
+**v0.2.0 release·debug·계측 APK 빌드, 단위 테스트 40개, Android 11 계측 테스트 12개를 통과했습니다.** Lint 오류는 0개이며 APK 서명·정렬 검사도 통과했습니다. Android 실행 시험의 상태와 미확인 범위는 [docs/VALIDATION.md](docs/VALIDATION.md)를 확인하세요.
 
 ```bash
 ./gradlew :app:testDebugUnitTest

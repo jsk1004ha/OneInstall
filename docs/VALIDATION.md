@@ -19,6 +19,7 @@
 | --- | --- | --- |
 | 최종 release·debug·Android 계측 APK 빌드 | 통과 | Kotlin/Java, R8·리소스 축소, APK 생성. [빌드 로그](validation/v0.2.0/build.txt) |
 | JVM 단위 테스트 | **40개 통과, 실패·오류·건너뜀 0개** | 아래 항목별 시험 |
+| Android 계측 테스트 | **12개 통과, 실패·건너뜀 0개** | Android 11 x86_64, Compose 흐름 4개 포함. [실행 결과](validation/v0.2.0/ANDROID_TESTS.txt) |
 | Android Lint | **오류 0개, 경고 47개** | [텍스트 보고서](validation/v0.2.0/lint-results-debug.txt), [XML](validation/v0.2.0/lint-results-debug.xml) |
 | APK 서명 | 통과 | APK Signature Scheme v2, 기존 배포 인증서와 일치 |
 | ZIP 정렬 | 통과 | `zipalign -c -P 16 -v 4`. [결과](validation/v0.2.0/ZIP_ALIGNMENT.txt) |
@@ -45,15 +46,17 @@
 
 Android 11 x86_64 에뮬레이터를 소프트웨어 CPU 에뮬레이션으로 시작했습니다. 최초 시도는 시스템 초기화가 끝나기 전 PackageManagerInternal이 준비되지 않아 테스트 APK 설치가 실패했습니다. 앱 코드가 실행되기 전의 환경 오류입니다.
 
-**계측 시험의 최종 결과를 확인 중이며, 현재 이 문서에서 Android 화면·기기 설치 시험 통과를 주장하지 않습니다.**
+시스템 부팅을 확인한 뒤 디버그 앱과 계측 APK 설치가 모두 성공했고, **계측 시험 12개가 전부 통과했습니다.** [전체 출력](validation/v0.2.0/ANDROID_TESTS.txt)과 [실행 범위](validation/v0.2.0/ANDROID_RUN.json)를 보관했습니다. 이는 최종 소스의 debug 빌드 시험이며, 서명된 release APK의 실제 기기 설치·실행 시험은 아닙니다.
 
-계측 테스트 코드에는 다음이 포함됩니다.
+실행한 시험은 Compose 흐름 4개, APK·APKS·XAPK 준비 5개, Android Keystore 1개, 네이티브 페어링 암호 처리 2개입니다. 다음과 같이 구분합니다.
 
 - `ConsumerFlowDeviceTest`: 일반 화면의 개발자 옵션 숨김, 설정에서 고급 모드 켜기·끄기, 미등록 XAPK의 연결 안내, 데이터 재시도 콜백
 - `PackageImporterDeviceTest`: 실제 APK의 서명·Manifest, APKS·XAPK 준비와 OBB 스트림 검사
 - `AdbKeyVaultDeviceTest`: Android Keystore를 이용한 키 저장·복원·변조 거부
 - `PairingCryptoDeviceTest`: Android 네이티브 SPAKE2·AES-GCM
-- `AdbIntegrationDeviceTest`: 실제 무선 디버깅 등록 정보가 제공될 때 페어링→설치→재연결. 이번 일반 계측 요청에서는 제외
+- `AdbIntegrationDeviceTest`: 실제 무선 디버깅 등록 정보가 제공될 때 페어링→설치→재연결. 이번 계측 요청에서는 제외했으며 통과 수에 포함하지 않음
+
+계측 종료 후 실제 `MainActivity`를 별도로 실행한 확인에서는 `am start`가 시간 초과를 보고했고 화면에는 에뮬레이터의 **System UI 응답 없음** 대화상자가 나타났습니다. 따라서 이 마지막 앱 전체 시작 확인은 **판정 불가**로 남깁니다. Compose 테스트의 통과를 앱 전체 실행이나 제조사 기기의 사용감 검증으로 확대 해석하지 않습니다.
 
 다음은 별도의 실기기 검증이 필요합니다: 삼성 등 제조사별 무선 디버깅·mDNS·알림 직접 답장, Android 버전별 `-g` 권한 결과, 실제 APK+OBB 설치와 중단 복구, 대용량 OBB, 기기 재부팅, 큰 글씨·태블릿 배치, v0.1.0에서의 업데이트 설치. 실행 시간·최대 메모리·전력·성공률을 측정한 성능 수치는 제시하지 않습니다.
 
