@@ -70,11 +70,21 @@ class PackagePoliciesTest {
         assertEquals(2, result.size)
     }
 
+    @Test fun requiredSplitTypesMustBeSatisfiedAfterDeviceSelection() {
+        val base = part(null).let { it.copy(manifest = it.manifest.copy(requiredSplitTypes = setOf("base__abi", "base__density"))) }
+        val abi = part("config.arm64_v8a").let { it.copy(manifest = it.manifest.copy(splitTypes = setOf("base__abi"))) }
+        val density = part("config.xhdpi").let { it.copy(manifest = it.manifest.copy(splitTypes = setOf("base__density"))) }
+        assertThrows(PackageImportException::class.java) { select(listOf(base, abi)) }
+        assertEquals(3, select(listOf(base, abi, density)).size)
+    }
+
     @Test fun binaryManifestReadsIdentityAndVersion() {
         val identity = BinaryManifest.parse(minimalManifest())
         assertEquals("dev.example.app", identity.packageName)
         assertEquals(17L, identity.versionCode)
         assertEquals("config.ko", identity.splitName)
+        assertEquals(setOf("base__abi", "base__density"), identity.requiredSplitTypes)
+        assertEquals(setOf("base__abi"), identity.splitTypes)
     }
 
     @Test fun binaryManifestRejectsTruncatedAndForgedLengths() {
@@ -98,7 +108,8 @@ class PackagePoliciesTest {
     private fun select(parts: List<InspectedApk>) = SplitSelector.select(parts, listOf("arm64-v8a"), 320, listOf("ko-KR"))
 
     private fun minimalManifest(): ByteArray {
-        val strings = listOf("manifest", "package", "dev.example.app", "versionCode", "split", "config.ko")
+        val strings = listOf("manifest", "package", "dev.example.app", "versionCode", "split", "config.ko",
+            "requiredSplitTypes", "base__abi,base__density", "splitTypes", "base__abi")
         val data = ByteArrayOutputStream()
         val offsets = strings.map { s ->
             val offset = data.size()
@@ -109,19 +120,20 @@ class PackagePoliciesTest {
         while (data.size() % 4 != 0) data.write(0)
         val stringStart = 28 + strings.size * 4
         val stringSize = stringStart + data.size()
-        val elementSize = 36 + 3 * 20
+        val elementSize = 36 + 5 * 20
         val b = ByteBuffer.allocate(8 + stringSize + elementSize).order(ByteOrder.LITTLE_ENDIAN)
         b.putShort(3); b.putShort(8); b.putInt(b.capacity())
         b.putShort(1); b.putShort(28); b.putInt(stringSize)
         b.putInt(strings.size); b.putInt(0); b.putInt(0x100); b.putInt(stringStart); b.putInt(0)
         offsets.forEach { b.putInt(it) }; b.put(data.toByteArray())
         b.putShort(0x0102); b.putShort(16); b.putInt(elementSize); b.putInt(1); b.putInt(-1)
-        b.putInt(-1); b.putInt(0); b.putShort(20); b.putShort(20); b.putShort(3)
+        b.putInt(-1); b.putInt(0); b.putShort(20); b.putShort(20); b.putShort(5)
         b.putShort(0); b.putShort(0); b.putShort(0)
         fun attribute(name: Int, raw: Int, type: Int, value: Int) {
             b.putInt(-1); b.putInt(name); b.putInt(raw); b.putShort(8); b.put(0); b.put(type.toByte()); b.putInt(value)
         }
         attribute(1, 2, 3, 2); attribute(3, -1, 0x10, 17); attribute(4, 5, 3, 5)
+        attribute(6, 7, 3, 7); attribute(8, 9, 3, 9)
         return b.array()
     }
 }

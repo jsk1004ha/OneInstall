@@ -2,12 +2,24 @@ package dev.junseo.oneinstall.packages
 
 import android.graphics.drawable.Drawable
 import java.io.File
+import java.io.InputStream
 
 data class ApkPart(
     val file: File,
     val splitName: String? = null,
     val size: Long = file.length(),
 )
+
+/** OBB stays compressed in the private source archive until it is streamed to the device. */
+data class ObbPart(
+    val archive: File,
+    val entryName: String,
+    val fileName: String,
+    val size: Long,
+    val crc: Long = -1,
+) {
+    fun openInputStream(): InputStream = ObbArchiveStream.open(this)
+}
 
 /** Files are private, temporary copies owned by [PackageImporter]. */
 data class PreparedPackage(
@@ -27,7 +39,12 @@ data class PreparedPackage(
     val icon: Drawable? = null,
     val installedVersion: String? = null,
     val signatureVerified: Boolean = true,
-)
+    val obbParts: List<ObbPart> = emptyList(),
+) {
+    val obbBytes: Long get() = obbParts.sumOf { it.size }
+    val totalInstallBytes: Long get() = totalBytes + obbBytes
+    val requiresAdb: Boolean get() = obbParts.isNotEmpty()
+}
 
 class PackageImportException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
@@ -44,4 +61,6 @@ internal data class ManifestIdentity(
     val requiredSplits: List<String>,
     val permissions: List<String>,
     val servicePermissions: List<String>,
+    val requiredSplitTypes: Set<String> = emptySet(),
+    val splitTypes: Set<String> = emptySet(),
 )

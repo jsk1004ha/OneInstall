@@ -1,0 +1,15 @@
+{
+  "environment": "Android 11 (API 30), x86_64 AOSP emulator, software CPU emulation, 480x960 density 200",
+  "apk_under_test": "app-debug.apk built from v0.2.0 final source",
+  "tests": 12,
+  "failures": 0,
+  "skipped": 0,
+  "compose_flow_tests": 4,
+  "package_import_tests": 5,
+  "key_vault_tests": 1,
+  "pairing_crypto_tests": 2,
+  "excluded": "AdbIntegrationDeviceTest: requires live wireless pairing inputs",
+  "runner_seconds": 351.442,
+  "post_test_main_activity_smoke": "Inconclusive: am start returned timeout; screenshot showed System UI is not responding. Do not count as a successful full-application launch check.",
+  "device_installation": "debug target and instrumentation APK both installed successfully after system boot"
+}

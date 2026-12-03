@@ -13,3 +13,18 @@ data class AdbState(
 )
 
 data class AdbApk(val file: File, val name: String = file.name)
+
+/** Only runtime permissions are covered by -g; Android special app access is not granted. */
+data class AdbInstallOptions(
+    val grantRuntimePermissions: Boolean = false,
+    val bypassLowTargetSdkBlock: Boolean = false,
+)
+
+/** A single validated expansion file kept inside the installer's private source archive. */
+data class AdbObb(
+    val archive: File,
+    val entryName: String,
+    val fileName: String,
+    val size: Long,
+    val crc: Long = -1L,
+)

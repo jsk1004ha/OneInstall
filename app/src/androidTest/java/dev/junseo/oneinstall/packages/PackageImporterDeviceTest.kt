@@ -55,17 +55,52 @@ class PackageImporterDeviceTest {
         } finally { outer.delete() }
     }
 
-    @Test fun expansionDataIsRejectedBeforePartialInstall() = runBlocking {
+    @Test fun missingDeclaredExpansionIsRejectedBeforeAnySession() = runBlocking {
         val outer = File(context.cacheDir, "test-expansion.xapk")
         ZipOutputStream(outer.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("base.apk"))
+            File(context.applicationInfo.sourceDir).inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
             zip.putNextEntry(ZipEntry("manifest.json"))
-            zip.write("""{"expansions":[{"file":"main.1.example.obb"}]}""".toByteArray())
+            zip.write("""{"expansions":[{"file":"main.1.${context.packageName}.obb","install_path":"Android/obb/${context.packageName}/main.1.${context.packageName}.obb"}]}""".toByteArray())
             zip.closeEntry()
         }
         try {
+            val before = context.packageManager.packageInstaller.mySessions.map { it.sessionId }.toSet()
             val error = runCatching { PackageImporter(context).prepare(Uri.fromFile(outer)) }.exceptionOrNull()
             assertTrue(error is PackageImportException)
-            assertTrue(error?.message.orEmpty().contains("OBB"))
+            assertTrue(error?.message.orEmpty().contains("추가 데이터"))
+            assertEquals(before, context.packageManager.packageInstaller.mySessions.map { it.sessionId }.toSet())
+        } finally { outer.delete() }
+    }
+
+    @Test fun xapkVerifiesApkAndStreamsObbFromRetainedArchive() = runBlocking {
+        val outer = File(context.cacheDir, "test-supported-expansion.xapk")
+        val name = "main.1.${context.packageName}.obb"
+        val data = ByteArray(4096) { (it * 17).toByte() }
+        ZipOutputStream(outer.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("base.apk"))
+            File(context.applicationInfo.sourceDir).inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+            zip.putNextEntry(ZipEntry("Android/obb/${context.packageName}/$name"))
+            zip.write(data); zip.closeEntry()
+        }
+        val importer = PackageImporter(context)
+        try {
+            val pkg = importer.prepare(Uri.fromFile(outer))
+            val source = pkg.obbParts.single().archive
+            try {
+                assertTrue(pkg.signatureVerified)
+                assertTrue(pkg.requiresAdb)
+                assertEquals(data.size.toLong(), pkg.obbBytes)
+                assertEquals(pkg.totalBytes + data.size, pkg.totalInstallBytes)
+                assertEquals(name, pkg.obbParts.single().fileName)
+                assertArrayEquals(data, pkg.obbParts.single().openInputStream().use { it.readBytes() })
+                assertTrue(source.isFile)
+                assertEquals(2, source.parentFile!!.listFiles()!!.count { it.isFile })
+                importer.pruneOldCache(maxAgeMillis = -1, retainedIds = setOf(pkg.id))
+                assertTrue(source.isFile)
+            } finally { importer.cleanup(pkg) }
+            assertFalse(source.exists())
         } finally { outer.delete() }
     }
 

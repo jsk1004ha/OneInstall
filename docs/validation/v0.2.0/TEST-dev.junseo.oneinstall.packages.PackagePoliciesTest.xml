@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.junseo.oneinstall.packages.PackagePoliciesTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-03T03:52:34.331Z" hostname="ae980125b6eb" time="0.064">
+  <properties/>
+  <testcase name="binaryManifestReadsIdentityAndVersion" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.014"/>
+  <testcase name="binaryManifestRejectsTruncatedAndForgedLengths" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.001"/>
+  <testcase name="copyLimitUsesActualBytesAndStopsBeforeWritingExtra" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.004"/>
+  <testcase name="unknownConfigDimensionIsPreserved" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.011"/>
+  <testcase name="cancellationStopsAReadBeforeAnyBytesAreWritten" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.001"/>
+  <testcase name="mixedSignersMixedVersionsAndMultipleBasesAreRejected" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.001"/>
+  <testcase name="pathTraversalAndAbsolutePathsAreRejected" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.001"/>
+  <testcase name="requiredSplitTypesMustBeSatisfiedAfterDeviceSelection" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.001"/>
+  <testcase name="missingFeatureDependencyIsRejected" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.0"/>
+  <testcase name="incompatibleAbiIsNotSilentlyOmitted" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.0"/>
+  <testcase name="compatibleAbiDensityAndLanguagesAreSelected" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.002"/>
+  <testcase name="errorsKeepSecurityBlockingAndSignatureConflictsDistinct" classname="dev.junseo.oneinstall.packages.PackagePoliciesTest" time="0.011"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -76,7 +76,11 @@ internal object SplitSelector {
             }
         }
         val selectedNames = selected.mapNotNull { it.manifest.splitName }.toSet()
+        val providedTypes = selected.flatMap { it.manifest.splitTypes }.toSet()
         for (part in selected) {
+            val missingTypes = part.manifest.requiredSplitTypes - providedTypes
+            if (missingTypes.isNotEmpty())
+                throw PackageImportException("필수 분할 APK 종류가 빠졌어요: ${missingTypes.joinToString()}")
             val missing = part.manifest.requiredSplits.filter { it !in selectedNames }
             if (missing.isNotEmpty()) throw PackageImportException("필수 분할 APK가 빠졌어요: ${missing.joinToString()}")
             val target = part.manifest.configForSplit

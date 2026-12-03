@@ -45,6 +45,8 @@ internal object BinaryManifest {
         val usesSplits = linkedSetOf<String>()
         val permissions = linkedSetOf<String>()
         val servicePermissions = linkedSetOf<String>()
+        val requiredSplitTypes = linkedSetOf<String>()
+        val splitTypes = linkedSetOf<String>()
         var p = u16(2)
         while (p < declared) {
             need(p, 8)
@@ -134,6 +136,13 @@ internal object BinaryManifest {
                             major = num("versionCodeMajor")?.toLong()?.and(0xffffffffL) ?: 0L
                             versionName = s("versionName")
                             feature = attrs["isFeatureSplit"] == true
+                            fun types(name: String): List<String> = s(name)?.split(',')?.map { it.trim() }
+                                ?.filter { it.isNotEmpty() }?.also { values ->
+                                    if (values.size > 128 || values.any { it.length > 255 || !it.matches(Regex("[A-Za-z0-9_.]+")) })
+                                        throw IOException("분할 APK 종류 정보가 올바르지 않아요.")
+                                }.orEmpty()
+                            requiredSplitTypes += types("requiredSplitTypes")
+                            splitTypes += types("splitTypes")
                         }
                         "uses-sdk" -> { min = num("minSdkVersion") ?: 1; target = num("targetSdkVersion") ?: min }
                         "uses-split" -> s("name")?.let(usesSplits::add)
@@ -147,6 +156,7 @@ internal object BinaryManifest {
         val packageName = pkg?.takeIf { it.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")) }
             ?: throw IOException("앱 패키지 이름을 읽을 수 없어요.")
         return ManifestIdentity(packageName, split, (major shl 32) or version, versionName, min, target,
-            config, feature, usesSplits.toList(), permissions.toList(), servicePermissions.toList())
+            config, feature, usesSplits.toList(), permissions.toList(), servicePermissions.toList(),
+            requiredSplitTypes, splitTypes)
     }
 }

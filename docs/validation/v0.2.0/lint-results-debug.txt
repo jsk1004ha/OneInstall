@@ -1,0 +1,325 @@
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/AndroidManifest.xml:3: Warning: WRITE_EXTERNAL_STORAGE is deprecated (and is not granted) when targeting Android 13+. If you need to write to shared storage, use the MediaStore.createWriteRequest intent. [ScopedStorage]
+ <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
+                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/AndroidManifest.xml:4: Warning: READ_EXTERNAL_STORAGE is deprecated (and is not granted) when targeting Android 13+. If you need to query or interact with MediaStore or media files on the shared storage, you should instead use one or more new storage permissions: READ_MEDIA_IMAGES, READ_MEDIA_VIDEO or READ_MEDIA_AUDIO. [ScopedStorage]
+ <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "ScopedStorage":
+   Scoped storage is enforced on Android 10+ (or Android 11+ if using
+   requestLegacyExternalStorage). In particular, WRITE_EXTERNAL_STORAGE will
+   no longer provide write access to all files; it will provide the equivalent
+   of READ_EXTERNAL_STORAGE instead.
+
+   As of Android 13, if you need to query or interact with MediaStore or media
+   files on the shared storage, you should be using instead one or more new
+   storage permissions:
+   * android.permission.READ_MEDIA_IMAGES
+   * android.permission.READ_MEDIA_VIDEO
+   * android.permission.READ_MEDIA_AUDIO
+
+   and then add maxSdkVersion="33" to the older permission. See the developer
+   guide for how to do this:
+   https://developer.android.com/about/versions/13/behavior-changes-13#granula
+   r-media-permissions
+
+   The MANAGE_EXTERNAL_STORAGE permission can be used to manage all files, but
+   it is rarely necessary and most apps on Google Play are not allowed to use
+   it. Most apps should instead migrate to use scoped storage. To modify or
+   delete files, apps should request write access from the user as described
+   at https://goo.gle/android-mediastore-createwriterequest.
+
+   To learn more, read these resources: Play policy:
+   https://goo.gle/policy-storage-help Allowable use cases:
+   https://goo.gle/policy-storage-usecases
+
+   https://goo.gle/android-storage-usecases
+
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/build.gradle.kts:72: Warning: A newer version of org.json:json than 20250517 is available: 20260814 [NewerVersionAvailable]
+    testImplementation("org.json:json:20250517")
+                       ~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "NewerVersionAvailable":
+   This detector checks with a central repository to see if there are newer
+   versions available for the dependencies used by this project. This is
+   similar to the GradleDependency check, which checks for newer versions
+   available in the Android SDK tools and libraries, but this works with any
+   MavenCentral dependency, and connects to the library every time, which
+   makes it more flexible but also much slower.
+
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/ui/OneInstallApp.kt:856: Warning: Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize [ConfigurationScreenWidthHeight from androidx.compose.ui]
+    Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * .85f).dp).padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "ConfigurationScreenWidthHeight":
+   Configuration.screenWidthDp and Configuration.screenHeightDp have different
+   insets behaviour depending on target SDK version, and are rounded to the
+   nearest Dp. This means that using these values in composition to size a
+   layout can result in issues, as these values do not accurately represent
+   the actual available window size. Instead it is recommended to use
+   WindowInfo.containerSize which accurately represents the window size.
+
+   Vendor: Jetpack Compose
+   Identifier: androidx.compose.ui
+   Feedback: https://issuetracker.google.com/issues/new?component=612128
+
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/libs/bcpkix-jdk15to18-1.81.jar: Warning: checkServerTrusted is empty, which could cause insecure network traffic due to trusting arbitrary TLS/SSL certificates presented by peers [TrustAllX509TrustManager]
+
+   Explanation for issues of type "TrustAllX509TrustManager":
+   This check looks for X509TrustManager implementations whose
+   checkServerTrusted or checkClientTrusted methods do nothing (thus trusting
+   any certificate chain) which could result in insecure network traffic
+   caused by trusting arbitrary TLS/SSL certificates presented by peers.
+
+   https://goo.gle/TrustAllX509TrustManager
+
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/SslUtils.java:108: Warning: Implementing a custom X509TrustManager is error-prone and likely to be insecure. It is likely to disable certificate validation altogether, and is non-trivial to implement correctly without calling Android's default implementation. [CustomX509TrustManager]
+        return new X509TrustManager() {
+                   ~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "CustomX509TrustManager":
+   This check looks for custom X509TrustManager implementations.
+
+   https://goo.gle/CustomX509TrustManager
+
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/AbsAdbConnectionManager.java:185: Warning: Unnecessary; SDK_INT is always >= 16 [ObsoleteSdkInt]
+    @RequiresApi(Build.VERSION_CODES.JELLY_BEAN)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/AbsAdbConnectionManager.java:207: Warning: Unnecessary; SDK_INT is always >= 16 [ObsoleteSdkInt]
+    @RequiresApi(Build.VERSION_CODES.JELLY_BEAN)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/AbsAdbConnectionManager.java:229: Warning: Unnecessary; SDK_INT is always >= 16 [ObsoleteSdkInt]
+    @RequiresApi(Build.VERSION_CODES.JELLY_BEAN)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/AbsAdbConnectionManager.java:282: Warning: Unnecessary; SDK_INT is always >= 16 [ObsoleteSdkInt]
+    @RequiresApi(Build.VERSION_CODES.JELLY_BEAN)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/AbsAdbConnectionManager.java:458: Warning: Unnecessary; SDK_INT is always >= 9 [ObsoleteSdkInt]
+    @RequiresApi(Build.VERSION_CODES.GINGERBREAD)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/AbsAdbConnectionManager.java:473: Warning: Unnecessary; SDK_INT is always >= 9 [ObsoleteSdkInt]
+    @RequiresApi(Build.VERSION_CODES.GINGERBREAD)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/AdbConnection.java:285: Warning: Unnecessary; SDK_INT is always >= 30 [ObsoleteSdkInt]
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.GINGERBREAD) {
+                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/android/AdbMdns.java:32: Warning: Unnecessary; SDK_INT is always >= 16 [ObsoleteSdkInt]
+@RequiresApi(Build.VERSION_CODES.JELLY_BEAN)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/android/AndroidUtils.java:25: Warning: Unnecessary; SDK_INT is always >= 30 [ObsoleteSdkInt]
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/android/AndroidUtils.java:29: Warning: Unnecessary; SDK_INT is always >= 30 [ObsoleteSdkInt]
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CUPCAKE) {
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/android/AndroidUtils.java:44: Warning: Unnecessary; SDK_INT is always >= 30 [ObsoleteSdkInt]
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/PRNGFixes.java:60: Warning: Unnecessary; SDK_INT is never < 30 [ObsoleteSdkInt]
+        if ((Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN)
+             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/PRNGFixes.java:61: Warning: Unnecessary; SDK_INT is always >= 30 [ObsoleteSdkInt]
+                || (Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN_MR2)) {
+                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/PRNGFixes.java:93: Warning: Unnecessary; SDK_INT is always >= 30 [ObsoleteSdkInt]
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN_MR2) {
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/PRNGFixes.java:277: Warning: Unnecessary; SDK_INT is always >= 30 [ObsoleteSdkInt]
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BASE_1_1) {
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/PairingAuthCtx.java:31: Warning: Unnecessary; SDK_INT is always >= 9 [ObsoleteSdkInt]
+@RequiresApi(Build.VERSION_CODES.GINGERBREAD)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/PairingConnectionCtx.java:38: Warning: Unnecessary; SDK_INT is always >= 9 [ObsoleteSdkInt]
+@RequiresApi(Build.VERSION_CODES.GINGERBREAD)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/PairingConnectionCtx.java:176: Warning: Unnecessary; Build.VERSION.SDK_INT < Build.VERSION_CODES.Q is never true here [ObsoleteSdkInt]
+            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/SslUtils.java:45: Warning: Unnecessary; SDK_INT is never < 30 [ObsoleteSdkInt]
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/io/github/muntashirakon/adb/StringCompat.java:16: Warning: Unnecessary; SDK_INT is always >= 30 [ObsoleteSdkInt]
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.GINGERBREAD) {
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/res/mipmap-anydpi-v26: Warning: This folder configuration (v26) is unnecessary; minSdkVersion is 30. Merge all the resources in this folder into mipmap-anydpi. [ObsoleteSdkInt]
+
+   Explanation for issues of type "ObsoleteSdkInt":
+   This check flags version checks that are not necessary, because the
+   minSdkVersion (or surrounding known API level) is already at least as high
+   as the version checked for.
+
+   Similarly, it also looks for resources in -vNN folders, such as values-v14
+   where the version qualifier is less than or equal to the minSdkVersion,
+   where the contents should be merged into the best folder.
+
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/res/values/strings.xml:1: Warning: The resource R.string.work_channel appears to be unused [UnusedResources]
+<resources><string name="app_name">OneInstall</string><string name="work_channel">설치 및 연결</string></resources>
+                                                              ~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "UnusedResources":
+   Unused resources make applications larger and slow down builds.
+
+
+   The unused resource check can ignore tests. If you want to include
+   resources that are only referenced from tests, consider packaging them in a
+   test source set instead.
+
+   You can include test sources in the unused resource check by setting the
+   system property lint.unused-resources.include-tests =true, and to exclude
+   them (usually for performance reasons), use
+   lint.unused-resources.exclude-tests =true.
+   ,
+
+   Available options:
+
+   **skip-libraries** (default is true):
+   Whether the unused resource check should skip reporting unused resources in libraries.
+
+   Many libraries will declare resources that are part of the library surface; other modules depending on the library will also reference the resources. To avoid reporting all these resources as unused (in the context of a library), the unused resource check normally skips reporting unused resources in libraries. Instead, run the unused resource check on the consuming app module (along with `checkDependencies=true`).
+
+   However, there are cases where you want to check that all the resources declared in a library are used; in that case, you can disable the skip option.
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UnusedResources">
+           <option name="skip-libraries" value="true" />
+       </issue>
+   </lint>
+   ```
+
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/packages/PackageImporter.kt:48: Warning: Consider also using StorageManager#getAllocatableBytes and allocateBytes which will consider clearable cached data [UsableSpace]
+            if (declaredSize > 0 && declaredSize + 64 * 1024 * 1024L > work.usableSpace)
+                                                                            ~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/packages/PackageImporter.kt:220: Warning: Consider also using StorageManager#getAllocatableBytes and allocateBytes which will consider clearable cached data [UsableSpace]
+        if (apkBytes + 64 * 1024 * 1024L > work.usableSpace)
+                                                ~~~~~~~~~~~
+
+   Explanation for issues of type "UsableSpace":
+   When you need to allocate disk space for large files, consider using the
+   new allocateBytes(FileDescriptor, long) API, which will automatically clear
+   cached files belonging to other apps (as needed) to meet your request.
+
+   When deciding if the device has enough disk space to hold your new data,
+   call getAllocatableBytes(UUID) instead of using getUsableSpace(), since the
+   former will consider any cached data that the system is willing to clear on
+   your behalf.
+
+   Note that these methods require API level 26. If your app is running on
+   older devices, you will probably need to use both APIs, conditionally
+   switching on Build.VERSION.SDK_INT. Lint only looks in the same compilation
+   unit to see if you are already using both APIs, so if it warns even though
+   you are already using the new API, consider moving the calls to the same
+   file or suppressing the warning.
+
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/DiagnosticStore.kt:44: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+            prefs.edit().putString("events", result).apply()
+            ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/DiagnosticStore.kt:49: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        lines.clear(); mutableText.value = ""; prefs.edit().remove("events").apply()
+                                               ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/HistoryStore.kt:21: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+    fun clear() { preferences.edit().remove("entries").apply() }
+                  ~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/HistoryStore.kt:26: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        preferences.edit().putString("entries", json.toString()).apply()
+        ~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/InstallController.kt:292: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+            pendingStore.edit().remove(token).remove("session:$token").apply()
+            ~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/InstallController.kt:313: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        pendingStore.edit().remove(token).remove("session:$token").apply()
+        ~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/InstallPreferences.kt:39: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        prefs.edit().putBoolean("advanced", effective.advancedMode)
+        ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/InstallPreferences.kt:49: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        prefs.edit().putString("engine", if (read().advancedMode) engine.name else UiEngine.AUTO.name).apply()
+        ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/adb/LocalAdbEngine.kt:88: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        prefs.edit().putBoolean("paired", true).remove("connectPort").apply()
+        ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/adb/LocalAdbEngine.kt:162: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+            prefs.edit().remove("pendingSession").apply()
+            ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/adb/LocalAdbEngine.kt:318: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+                if (pendingObb.isNotEmpty()) prefs.edit().putStringSet("pendingObbPaths", pendingObb).apply()
+                                             ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/adb/LocalAdbEngine.kt:366: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        prefs.edit().putInt("connectPort", port).putBoolean("paired", true).apply()
+        ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/adb/LocalAdbEngine.kt:414: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+                        prefs.edit().remove("pendingSession").apply()
+                        ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/MainActivity.kt:140: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+                runCatching { installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+                                                                                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/PendingDataStore.kt:30: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        check(prefs.edit().putString(pkg.id, value.toString()).commit()) { "추가 데이터 복구 정보를 저장하지 못했어요." }
+              ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/PendingDataStore.kt:33: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+    fun remove(id: String) { prefs.edit().remove(id).apply() }
+                             ~~~~~~~~~~~~
+/workspace/scratch/3d7be5f3c3cc/OneInstall/app/src/main/java/dev/junseo/oneinstall/PendingDataStore.kt:34: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+    fun clear() { prefs.edit().clear().apply() }
+                  ~~~~~~~~~~~~
+
+   Explanation for issues of type "UseKtx":
+   The Android KTX libraries decorates the Android platform SDK as well as
+   various libraries with more convenient extension functions available from
+   Kotlin, allowing you to use default parameters, named parameters, and
+   more.
+
+   Available options:
+
+   **remove-defaults** (default is true):
+   Whether to skip arguments that match the defaults provided by the extension.
+
+   Extensions often provide default values for some of the parameters. For example:
+   ```kotlin
+   fun Path.readLines(charset: Charset = Charsets.UTF_8): List<String> { return Files.readAllLines(this, charset) }
+   ```
+   This lint check will by default automatically omit parameters that match the default, so if your code was calling
+
+   ```kotlin
+   Files.readAllLines(file, Charset.UTF_8)
+   ```
+   lint would replace this with
+   ```kotlin
+   file.readLines()
+   ```
+   rather than
+
+   ```kotlin
+   file.readLines(Charset.UTF_8
+   ```
+   You can turn this behavior off using this option.
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="remove-defaults" value="true" />
+       </issue>
+   </lint>
+   ```
+
+   **require-present** (default is true):
+   Whether to only offer extensions already available.
+
+   This option lets you only have lint suggest extension replacements if those extensions are already available on the class path (in other words, you're already depending on the library containing the extension method.)
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="require-present" value="true" />
+       </issue>
+   </lint>
+   ```
+
+0 errors, 47 warnings

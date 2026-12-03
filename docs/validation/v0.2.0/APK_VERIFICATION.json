@@ -1,0 +1,119 @@
+{
+  "apk_name": "OneInstall-0.2.0.apk",
+  "versionName": "0.2.0",
+  "versionCode": 2,
+  "minSdk": 30,
+  "targetSdk": 36,
+  "bytes": 10596333,
+  "sha256": "33643c18f1605aa206d4edd13b00ab7b5258b5ca94b169477bab230363e00bf1",
+  "certificate_sha256": "1955da5c647beb2acd686e1c9c57619e8f8429cfb435627b547ac7153620467f",
+  "same_signer_as_v0_1_0": true,
+  "native_libraries": [
+    {
+      "file": "lib/arm64-v8a/libandroidx.graphics.path.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/arm64-v8a/libconscrypt_jni.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/arm64-v8a/libspake2.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/armeabi-v7a/libandroidx.graphics.path.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/armeabi-v7a/libconscrypt_jni.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/armeabi-v7a/libspake2.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/x86_64/libandroidx.graphics.path.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/x86_64/libconscrypt_jni.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    },
+    {
+      "file": "lib/x86_64/libspake2.so",
+      "LOAD_alignment": [
+        "0x4000",
+        "0x4000"
+      ],
+      "16KiB_compatible": true
+    }
+  ],
+  "zip_alignment": "Verification successful",
+  "permissions": [
+    "package: dev.junseo.oneinstall",
+    "uses-permission: name='android.permission.INTERNET'",
+    "uses-permission: name='android.permission.ACCESS_NETWORK_STATE'",
+    "uses-permission: name='android.permission.ACCESS_WIFI_STATE'",
+    "uses-permission: name='android.permission.CHANGE_WIFI_MULTICAST_STATE'",
+    "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'",
+    "uses-permission: name='android.permission.POST_NOTIFICATIONS'",
+    "uses-permission: name='android.permission.FOREGROUND_SERVICE'",
+    "uses-permission: name='android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE'",
+    "uses-permission: name='android.permission.FOREGROUND_SERVICE_DATA_SYNC'",
+    "permission: dev.junseo.oneinstall.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+    "uses-permission: name='dev.junseo.oneinstall.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'"
+  ],
+  "unit_tests": {
+    "tests": 40,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "lint": {
+    "Warning": 47
+  },
+  "android_instrumentation": {
+    "tests": 12,
+    "failures": 0,
+    "skipped": 0,
+    "platform": "Android 11 x86_64 emulator",
+    "full_application_launch_smoke": "inconclusive"
+  }
+}

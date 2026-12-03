@@ -31,6 +31,7 @@ class HistoryStore(context: Context) {
             put("id", entry.id); put("label", entry.label); put("package", entry.packageName)
             put("version", entry.versionName); put("time", entry.timestampMillis)
             put("success", entry.success); put("engine", entry.engine.name); put("detail", entry.detail)
+            put("partial", entry.partial)
         }
         fun fromJson(value: JSONObject) = UiHistory(
             id = value.getString("id"), label = value.getString("label"),
@@ -38,6 +39,7 @@ class HistoryStore(context: Context) {
             timestampMillis = value.getLong("time"), success = value.optBoolean("success"),
             engine = runCatching { UiEngine.valueOf(value.getString("engine")) }.getOrDefault(UiEngine.SYSTEM),
             detail = value.optString("detail"),
+            partial = value.optBoolean("partial", false),
         )
     }
 }

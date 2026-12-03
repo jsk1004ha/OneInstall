@@ -94,6 +94,10 @@ class InstallWorkService : Service() {
                 runWork(startId) { controller.importFiles(uris.orEmpty()) }
             }
             INSTALL -> runWork(startId) { controller.installSelected() }
+            RETRY_DATA -> {
+                val packageId = intent.getStringExtra("package_id").orEmpty()
+                runWork(startId) { controller.retryData(packageId) }
+            }
             else -> { stopForeground(STOP_FOREGROUND_REMOVE); stopSelfResult(startId) }
         }
         return START_NOT_STICKY
@@ -147,6 +151,7 @@ class InstallWorkService : Service() {
     companion object {
         const val IMPORT = "oneinstall.IMPORT"
         const val INSTALL = "oneinstall.INSTALL"
+        const val RETRY_DATA = "oneinstall.RETRY_DATA"
         const val START_PAIRING = "oneinstall.START_PAIRING"
         const val PAIR = "oneinstall.PAIR"
         const val CONNECT = "oneinstall.CONNECT"

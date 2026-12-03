@@ -20,7 +20,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.junseo.oneinstall.ui.OneInstallApp
 import dev.junseo.oneinstall.ui.UiActions
 import dev.junseo.oneinstall.ui.UiEngine
+import dev.junseo.oneinstall.ui.UiSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val controller get() = (application as OneInstallApplication).controller
@@ -28,6 +31,18 @@ class MainActivity : ComponentActivity() {
 
     private val files = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) import(uris)
+    }
+    private val diagnosticFile = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        val report = controller.diagnosticReport()
+        if (uri != null && report != null) lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(report) }
+                        ?: error("파일을 저장할 수 없어요.")
+                }
+            }.onSuccess { controller.message("로그 파일을 저장했어요.") }
+                .onFailure { controller.message("로그를 저장하지 못했어요. 다른 위치를 선택해 주세요.") }
+        }
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startNotificationPairing()
@@ -120,7 +135,7 @@ class MainActivity : ComponentActivity() {
         override fun pickFiles() { files.launch(arrayOf("*/*")) }
         override fun selectEngine(engine: UiEngine) = controller.selectEngine(engine)
         override fun install() {
-            if (controller.state.value.engine == UiEngine.SYSTEM && !packageManager.canRequestPackageInstalls()) {
+            if (controller.needsSystemInstallPermission() && !packageManager.canRequestPackageInstalls()) {
                 continueInstallAfterPermission = true
                 runCatching { installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
                     .onFailure { continueInstallAfterPermission = false; controller.message("설정 → 알 수 없는 앱 설치에서 OneInstall을 허용해 주세요.") }
@@ -146,6 +161,13 @@ class MainActivity : ComponentActivity() {
         override fun forgetConnection() = controller.forgetConnection()
         override fun clearHistory() = controller.clearHistory()
         override fun clearCache() = controller.clearCache()
+        override fun updateSettings(settings: UiSettings) = controller.updateSettings(settings)
+        override fun clearDiagnostics() = controller.clearDiagnostics()
+        override fun exportDiagnostics() {
+            if (controller.diagnosticReport() != null) diagnosticFile.launch("OneInstall-0.2.0-diagnostics.txt")
+        }
+        override fun retryData(packageId: String) = work(InstallWorkService.RETRY_DATA) { putExtra("package_id", packageId) }
+        override fun movePackage(id: String, direction: Int) = controller.movePackage(id, direction)
         override fun consumeMessage() = controller.consumeMessage()
         override fun openLicenses() { startActivity(Intent(this@MainActivity, LicenseActivity::class.java)) }
         override fun openApp(packageName: String) {
